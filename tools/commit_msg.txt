@@ -1,4 +1,4 @@
-빌드 스크립트 정리, Pages 배포 스크립트 추가
+입력창을 하단 고정으로 이동 (채팅앱처럼)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

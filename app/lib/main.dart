@@ -23,7 +23,16 @@ class Pal {
     required this.warn,
     required this.warnBg,
   });
-  final Color canvas, subtle, border, fg, muted, accent, good, bad, warn, warnBg;
+  final Color canvas,
+      subtle,
+      border,
+      fg,
+      muted,
+      accent,
+      good,
+      bad,
+      warn,
+      warnBg;
 
   static const light = Pal(
     canvas: Color(0xFFFFFFFF),
@@ -263,7 +272,9 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('삭제함: ${e['merchant']} ${fmtMoney(e['amount'] as num, e['currency'] as String? ?? 'KRW')}'),
+          content: Text(
+            '삭제함: ${e['merchant']} ${fmtMoney(e['amount'] as num, e['currency'] as String? ?? 'KRW')}',
+          ),
           action: SnackBarAction(
             label: '되돌리기',
             onPressed: () => act(() async => lg.add([e])),
@@ -271,9 +282,11 @@ class _HomePageState extends State<HomePage> {
         ),
       );
     } else if (r.patch.isNotEmpty) {
-      await act(() async => lg.update([
-        {'id': e['id'], ...r.patch},
-      ]));
+      await act(
+        () async => lg.update([
+          {'id': e['id'], ...r.patch},
+        ]),
+      );
     }
   }
 
@@ -294,7 +307,6 @@ class _HomePageState extends State<HomePage> {
                 builder: (c, box) {
                   final wide = box.maxWidth >= 900;
                   final left = [
-                    _quickInput(p),
                     if (error != null) _errorBox(p),
                     _pendingSection(p),
                     _listSection(p),
@@ -334,6 +346,7 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
             ),
+            _quickInput(p),
             _footer(p),
           ],
         ),
@@ -354,7 +367,11 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 8),
           Text(
             'Git Ledger',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: p.fg),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: p.fg,
+            ),
           ),
         ],
         const Spacer(),
@@ -368,7 +385,11 @@ class _HomePageState extends State<HomePage> {
         ),
         Text(
           '${ym.substring(0, 4)}년 ${int.parse(ym.substring(5))}월',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.fg),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: p.fg,
+          ),
         ),
         IconButton(
           tooltip: '다음 달',
@@ -400,50 +421,56 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  Widget _quickInput(Pal p) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: input,
-        focusNode: inputFocus,
-        autofocus: true,
-        style: const TextStyle(fontSize: 18),
-        decoration: InputDecoration(
-          hintText: '붕3   어제 다이소 12   편의점 680엔   +월급 350만   >트래블월렛 50만',
-          hintStyle: TextStyle(color: p.muted, fontSize: 15),
-          prefixIcon: const Icon(Icons.edit_note),
-          suffixIcon: IconButton(
-            tooltip: '기록 (Enter)',
-            onPressed: submitQuick,
-            icon: const Icon(Icons.keyboard_return),
-          ),
-          filled: true,
-          fillColor: p.subtle,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: p.border),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide(color: p.border),
+  // 하단 고정 입력창 (채팅앱처럼 — 폰에선 엄지 위치, 키보드 바로 위)
+  Widget _quickInput(Pal p) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+    decoration: BoxDecoration(
+      color: p.canvas,
+      border: Border(top: BorderSide(color: p.border)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Text(
+            flash ?? '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건',
+            style: TextStyle(
+              fontSize: 13,
+              color: flash != null ? p.good : p.muted,
+              fontWeight: flash != null ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
-        onSubmitted: (_) => submitQuick(),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-        child: Text(
-          flash ??
-              '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건',
-          style: TextStyle(
-            fontSize: 13,
-            color: flash != null ? p.good : p.muted,
-            fontWeight: flash != null ? FontWeight.w600 : FontWeight.w400,
+        TextField(
+          controller: input,
+          focusNode: inputFocus,
+          autofocus: true,
+          style: const TextStyle(fontSize: 18),
+          decoration: InputDecoration(
+            hintText: '붕3   어제 다이소 12   편의점 680엔   +월급 350만   >트래블월렛 50만',
+            hintStyle: TextStyle(color: p.muted, fontSize: 15),
+            prefixIcon: const Icon(Icons.edit_note),
+            suffixIcon: IconButton(
+              tooltip: '기록 (Enter)',
+              onPressed: submitQuick,
+              icon: const Icon(Icons.keyboard_return),
+            ),
+            filled: true,
+            fillColor: p.subtle,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: p.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: p.border),
+            ),
           ),
+          onSubmitted: (_) => submitQuick(),
         ),
-      ),
-      const SizedBox(height: 20),
-    ],
+      ],
+    ),
   );
 
   Widget _errorBox(Pal p) => Container(
@@ -460,7 +487,14 @@ class _HomePageState extends State<HomePage> {
     padding: const EdgeInsets.only(bottom: 8),
     child: Row(
       children: [
-        Text(t, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.fg)),
+        Text(
+          t,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: p.fg,
+          ),
+        ),
         const Spacer(),
         ?trailing,
       ],
@@ -510,11 +544,22 @@ class _HomePageState extends State<HomePage> {
                       child: Text(
                         '${e['merchant'] ?? ''}',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w700, color: p.fg, fontSize: 15),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: p.fg,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(_money(e), style: TextStyle(fontWeight: FontWeight.w700, color: p.fg, fontSize: 15)),
+                    Text(
+                      _money(e),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: p.fg,
+                        fontSize: 15,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -526,7 +571,10 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          Text(q, style: TextStyle(color: p.warn, fontWeight: FontWeight.w600)),
+          Text(
+            q,
+            style: TextStyle(color: p.warn, fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
@@ -535,7 +583,9 @@ class _HomePageState extends State<HomePage> {
               for (final o in opts)
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: meta.categories.contains(o) ? catColor(meta, o) : p.fg,
+                    foregroundColor: meta.categories.contains(o)
+                        ? catColor(meta, o)
+                        : p.fg,
                     side: BorderSide(color: p.border),
                     backgroundColor: p.canvas,
                     visualDensity: VisualDensity.compact,
@@ -586,11 +636,16 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(
               color: p.subtle,
               border: Border.all(color: p.border),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(6),
+              ),
             ),
             child: Row(
               children: [
-                Text(_dayLabel(d), style: TextStyle(fontWeight: FontWeight.w600, color: p.fg)),
+                Text(
+                  _dayLabel(d),
+                  style: TextStyle(fontWeight: FontWeight.w600, color: p.fg),
+                ),
                 const Spacer(),
                 Text(
                   fmtMoney(
@@ -611,12 +666,12 @@ class _HomePageState extends State<HomePage> {
                 right: BorderSide(color: p.border),
                 bottom: BorderSide(color: p.border),
               ),
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(6)),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(6),
+              ),
             ),
             child: Column(
-              children: [
-                for (final (i, e) in l.indexed) _row(p, e, i > 0),
-              ],
+              children: [for (final (i, e) in l.indexed) _row(p, e, i > 0)],
             ),
           ),
         ],
@@ -653,7 +708,10 @@ class _HomePageState extends State<HomePage> {
             if (e['time'] != null)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Text('${e['time']}', style: TextStyle(color: p.muted, fontSize: 13)),
+                child: Text(
+                  '${e['time']}',
+                  style: TextStyle(color: p.muted, fontSize: 13),
+                ),
               ),
             Expanded(
               child: Row(
@@ -662,7 +720,10 @@ class _HomePageState extends State<HomePage> {
                     child: Text(
                       '${e['merchant'] ?? ''}',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.fg, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        color: p.fg,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -692,7 +753,9 @@ class _HomePageState extends State<HomePage> {
               style: TextStyle(
                 color: amountColor,
                 fontWeight: FontWeight.w600,
-                decoration: kind == 'transfer' ? TextDecoration.lineThrough : null,
+                decoration: kind == 'transfer'
+                    ? TextDecoration.lineThrough
+                    : null,
                 decorationColor: p.muted,
               ),
             ),
@@ -709,7 +772,10 @@ class _HomePageState extends State<HomePage> {
       border: Border.all(color: c.withValues(alpha: .45)),
       borderRadius: BorderRadius.circular(999),
     ),
-    child: Text(t, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+    child: Text(
+      t,
+      style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600),
+    ),
   );
 
   Widget _summary(Pal p) {
@@ -726,11 +792,18 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${int.parse(s.month.substring(5))}월 지출', style: TextStyle(color: p.muted)),
+          Text(
+            '${int.parse(s.month.substring(5))}월 지출',
+            style: TextStyle(color: p.muted),
+          ),
           const SizedBox(height: 2),
           Text(
             fmtMoney(s.expense),
-            style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: p.fg),
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              color: p.fg,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -748,15 +821,17 @@ class _HomePageState extends State<HomePage> {
           ],
           if (s.pending > 0) ...[
             const SizedBox(height: 4),
-            Text('확인 필요 ${s.pending}건', style: TextStyle(color: p.warn, fontWeight: FontWeight.w600)),
+            Text(
+              '확인 필요 ${s.pending}건',
+              style: TextStyle(color: p.warn, fontWeight: FontWeight.w600),
+            ),
           ],
           const SizedBox(height: 16),
           Divider(height: 1, color: p.border),
           const SizedBox(height: 12),
           Text('카테고리별', style: TextStyle(color: p.muted)),
           const SizedBox(height: 8),
-          if (s.byCategory.isEmpty)
-            Text('—', style: TextStyle(color: p.muted)),
+          if (s.byCategory.isEmpty) Text('—', style: TextStyle(color: p.muted)),
           for (final (c, v) in s.byCategory)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -765,14 +840,28 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Row(
                     children: [
-                      Text(c, style: TextStyle(color: p.fg, fontWeight: FontWeight.w500)),
+                      Text(
+                        c,
+                        style: TextStyle(
+                          color: p.fg,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                       const SizedBox(width: 6),
                       Text(
-                        s.expense == 0 ? '' : '${(v * 100 / s.expense).round()}%',
+                        s.expense == 0
+                            ? ''
+                            : '${(v * 100 / s.expense).round()}%',
                         style: TextStyle(color: p.muted, fontSize: 12),
                       ),
                       const Spacer(),
-                      Text(fmtMoney(v), style: TextStyle(color: p.fg, fontWeight: FontWeight.w600)),
+                      Text(
+                        fmtMoney(v),
+                        style: TextStyle(
+                          color: p.fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -800,7 +889,11 @@ class _HomePageState extends State<HomePage> {
       border: Border(top: BorderSide(color: p.border)),
     ),
     child: Text(
-      '${cfg == null ? '' : cfg!.isGitHub ? '저장: GitHub ${cfg!.repo}' : '저장: 이 PC (${cfg!.local})'}  ·  엔화 환율 1엔 = ${meta.jpyRate}원',
+      '${cfg == null
+          ? ''
+          : cfg!.isGitHub
+          ? '저장: GitHub ${cfg!.repo}'
+          : '저장: 이 PC (${cfg!.local})'}  ·  엔화 환율 1엔 = ${meta.jpyRate}원',
       style: TextStyle(color: p.muted, fontSize: 12),
     ),
   );
@@ -825,7 +918,9 @@ class _EditDialog extends StatefulWidget {
 class _EditDialogState extends State<_EditDialog> {
   late final e = widget.entry;
   late final date = TextEditingController(text: e['date'] as String);
-  late final merchant = TextEditingController(text: e['merchant'] as String? ?? '');
+  late final merchant = TextEditingController(
+    text: e['merchant'] as String? ?? '',
+  );
   late final amount = TextEditingController(text: '${e['amount']}');
   late final memo = TextEditingController(text: e['memo'] as String? ?? '');
   late String currency = e['currency'] as String? ?? 'KRW';
@@ -849,7 +944,8 @@ class _EditDialogState extends State<_EditDialog> {
     }
     final patch = <String, dynamic>{};
     void put(String k, Object v) {
-      if (e[k] != v && !(v is String && v.isEmpty && e[k] == null)) patch[k] = v;
+      if (e[k] != v && !(v is String && v.isEmpty && e[k] == null))
+        patch[k] = v;
     }
 
     put('date', date.text.trim());
@@ -877,13 +973,17 @@ class _EditDialogState extends State<_EditDialog> {
           children: [
             SegmentedButton<String>(
               segments: [
-                for (final k in kinds) ButtonSegment(value: k, label: Text(kindLabel[k]!)),
+                for (final k in kinds)
+                  ButtonSegment(value: k, label: Text(kindLabel[k]!)),
               ],
               selected: {kind},
               onSelectionChanged: (s) => setState(() => kind = s.first),
             ),
             const SizedBox(height: 12),
-            TextField(controller: merchant, decoration: const InputDecoration(labelText: '가게 / 내용')),
+            TextField(
+              controller: merchant,
+              decoration: const InputDecoration(labelText: '가게 / 내용'),
+            ),
             Row(
               children: [
                 Expanded(
@@ -903,8 +1003,14 @@ class _EditDialogState extends State<_EditDialog> {
                 ),
               ],
             ),
-            TextField(controller: date, decoration: const InputDecoration(labelText: '날짜 (YYYY-MM-DD)')),
-            TextField(controller: memo, decoration: const InputDecoration(labelText: '메모')),
+            TextField(
+              controller: date,
+              decoration: const InputDecoration(labelText: '날짜 (YYYY-MM-DD)'),
+            ),
+            TextField(
+              controller: memo,
+              decoration: const InputDecoration(labelText: '메모'),
+            ),
             if (kind == 'expense') ...[
               const SizedBox(height: 12),
               Wrap(
@@ -930,10 +1036,14 @@ class _EditDialogState extends State<_EditDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, _EditResult({}, delete: true)),
+          onPressed: () =>
+              Navigator.pop(context, _EditResult({}, delete: true)),
           child: Text('삭제', style: TextStyle(color: Pal.of(context).bad)),
         ),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
         FilledButton(onPressed: save, child: const Text('저장')),
       ],
     );
@@ -982,7 +1092,9 @@ class _SettingsPageState extends State<SettingsPage> {
             .where((e) => e.key.endsWith('.jsonl'))
             .fold<int>(
               0,
-              (a, e) => a + e.value.split('\n').where((l) => l.trim().isNotEmpty).length,
+              (a, e) =>
+                  a +
+                  e.value.split('\n').where((l) => l.trim().isNotEmpty).length,
             );
         if (mounted) setState(() => localCount = n);
       });
@@ -1107,10 +1219,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 20),
               ],
               if (useGh) ...[
-                Text('1. GitHub에서 private 저장소 만들기 (예: git_ledger_data)', style: step),
-                Text('2. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token', style: step),
+                Text(
+                  '1. GitHub에서 private 저장소 만들기 (예: git_ledger_data)',
+                  style: step,
+                ),
+                Text(
+                  '2. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token',
+                  style: step,
+                ),
                 Text('    · Repository access: 그 저장소만', style: step),
-                Text('    · Permissions: Contents = Read and write', style: step),
+                Text(
+                  '    · Permissions: Contents = Read and write',
+                  style: step,
+                ),
                 Text('3. 아래에 저장소 이름과 토큰 넣기', style: step),
                 const SizedBox(height: 12),
                 TextField(
@@ -1123,7 +1244,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 TextField(
                   controller: token,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: '토큰 (github_pat_…)'),
+                  decoration: const InputDecoration(
+                    labelText: '토큰 (github_pat_…)',
+                  ),
                 ),
                 TextField(
                   controller: branch,
@@ -1176,7 +1299,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Text(
                     status!,
                     style: TextStyle(
-                      color: ok ? p.good : (status!.startsWith('✗') ? p.bad : p.muted),
+                      color: ok
+                          ? p.good
+                          : (status!.startsWith('✗') ? p.bad : p.muted),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
