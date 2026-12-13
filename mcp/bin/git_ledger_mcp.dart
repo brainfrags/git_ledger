@@ -23,6 +23,12 @@ const _entryProps = {
     'description': '카테고리 (get_meta 의 categories 중에서). 확실하지 않으면 비워 둠 → 확인 필요로 들어감',
   },
   'memo': {'type': 'string'},
+  'tags': {
+    'type': 'array',
+    'items': {'type': 'string'},
+    'description':
+        '태그 (여러 개, # 없이). 카테고리와 별개로 여행·사람·용도로 묶어 보기용 (예: 2026연말귀국, 아이, 회사경비). 쓸 수 있는 태그는 get_meta 의 tags — 새 태그도 됨',
+  },
   'ask': {
     'type': 'object',
     'description':
@@ -83,6 +89,7 @@ const tools = [
         'category': {'type': 'string'},
         'kind': {'type': 'string'},
         'query': {'type': 'string', 'description': '가게·메모에 이 글자가 든 것만'},
+        'tag': {'type': 'string', 'description': '이 태그가 붙은 것만'},
       },
     },
   },
@@ -132,6 +139,17 @@ const tools = [
       'properties': {
         'month': {'type': 'string', 'description': 'YYYY-MM (생략 = 이번 달)'},
       },
+    },
+  },
+  {
+    'name': 'tag_total',
+    'description': '태그 하나의 전체 기간 합계와 기록 (여행별 결산 등). 지출 합계는 원화 환산, 이동 제외',
+    'inputSchema': {
+      'type': 'object',
+      'properties': {
+        'tag': {'type': 'string'},
+      },
+      'required': ['tag'],
     },
   },
   {
@@ -202,6 +220,9 @@ Future<Object> callTool(String name, Json a) async {
         l = l.where((e) => e['category'] == a['category']).toList();
       }
       if (a['kind'] is String) l = l.where((e) => e['kind'] == a['kind']).toList();
+      if (a['tag'] is String) {
+        l = l.where((e) => tagsOf(e).contains(a['tag'])).toList();
+      }
       final q = (a['query'] as String?)?.trim() ?? '';
       if (q.isNotEmpty) {
         l = l
@@ -220,6 +241,17 @@ Future<Object> callTool(String name, Json a) async {
     case 'month_summary':
       await lg.applyRecurring();
       return (await lg.summary((a['month'] as String?) ?? thisMonth())).toJson();
+    case 'tag_total':
+      final m = await lg.meta();
+      final l = await lg.withTag(a['tag'] as String);
+      return {
+        'tag': a['tag'],
+        'expense_krw': l
+            .where((e) => e['kind'] == 'expense')
+            .fold<int>(0, (s, e) => s + krwOf(e, m.jpyRate)),
+        'count': l.length,
+        'entries': l,
+      };
     case 'get_meta':
       return (await lg.meta()).toJson();
     case 'set_meta':

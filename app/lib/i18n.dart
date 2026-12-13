@@ -23,10 +23,10 @@ const _t = <String, List<String>>{
   '설정': ['設定', 'Settings'],
   '언어': ['言語', 'Language'],
   '저장 위치': ['保存先', 'Storage'],
-  '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건':
+  '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · #태그 · + 수입 · > 이동 · ; 로 여러 건':
       [
-        '数字だけなら千ウォン単位（3 = 3,000ウォン）· 万/ウォン/円 OK · 先頭に 昨日・12/3 で日付 · + 収入 · > 振替（チャージ・引き出し）· ; で複数件',
-        'Plain numbers are thousands of won (3 = ₩3,000) · 만/원/엔/円 units OK · start with 12/3 for a date · + income · > transfer · ; for several',
+        '数字だけなら千ウォン単位（3 = 3,000ウォン）· 万/ウォン/円 OK · 先頭に 昨日・12/3 で日付 · #タグ · + 収入 · > 振替 · ; で複数件',
+        'Plain numbers are thousands of won (3 = ₩3,000) · 만/원/엔/円 units OK · start with 12/3 for a date · #tag · + income · > transfer · ; for several',
       ],
   '붕3   어제 다이소 12   편의점 680엔   +월급 350만   >트래블월렛 50만': [
     'たい焼き3   昨日 ダイソー 12   ローソン 680円   +給料 350万   >トラベルウォレット 50万',
@@ -118,6 +118,29 @@ const _t = <String, List<String>>{
   ],
   '연결 테스트': ['接続テスト', 'Test connection'],
   '자동 기록': ['自動記録', 'Auto-recorded'],
+  '태그': ['タグ', 'Tags'],
+  '태그별': ['タグ別', 'By tag'],
+  '카테고리': ['カテゴリ', 'Categories'],
+  '새 태그': ['新しいタグ', 'New tag'],
+  '이름 바꾸기': ['名前を変更', 'Rename'],
+  '위로': ['上へ', 'Up'],
+  '아래로': ['下へ', 'Down'],
+  '삭제할까요?': ['削除しますか？', 'Delete?'],
+  '이 태그는 모든 기록에서 빠져요': [
+    'このタグはすべての記録から外れます',
+    'This tag will be removed from all entries',
+  ],
+  '이 카테고리 기록은 "{x}"로 옮겨져요': [
+    'このカテゴリの記録は「{x}」に移ります',
+    'Entries in this category will move to "{x}"',
+  ],
+  '같은 이름이 이미 있어요': ['同じ名前がもうあります', 'That name already exists'],
+  '지출 합계': ['支出合計', 'Total spending'],
+  '전체 기간 {n}건': ['全期間 {n}件', '{n} entries, all time'],
+  '입력할 때 #태그 로 붙여요. 여행·사람 등 묶어 보기용 (한 기록에 여러 개)': [
+    '入力時に #タグ で付けます。旅行・人などでまとめて見る用（1件に複数OK）',
+    'Add with #tag when typing. For grouping by trip, person, etc. (several per entry)',
+  ],
   '그날이 주말이면': ['その日が土日なら', 'If that day is a weekend'],
   '주말→금': ['土日→金', 'Wknd→Fri'],
   '주말→월': ['土日→月', 'Wknd→Mon'],

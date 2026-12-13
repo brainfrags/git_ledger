@@ -55,6 +55,12 @@ void main() {
       expect([d['amount'], d['currency']], [30000, 'KRW']);
       expect(meta.guess('ローソン'), '식비');
     });
+    test('#태그: 라멘 1200엔 #일본 #아이', () {
+      final e = parseQuick('라멘 1200엔 #일본 #아이', meta, now: now)!;
+      expect(e['merchant'], '라멘');
+      expect([e['amount'], e['currency']], [1200, 'JPY']);
+      expect(e['tags'], ['일본', '아이']);
+    });
     test('금액 없으면 null', () {
       expect(parseQuick('다이소', meta, now: now), isNull);
     });
@@ -256,6 +262,65 @@ void main() {
       expect(oct.single['id'], startsWith('2026-10_'));
       // 다시 불러도 중복 없음
       expect(await lg.applyRecurring(now: DateTime(2027, 1, 26)), isEmpty);
+    });
+
+    test('태그: 자동 등록, 태그별 합계, 전체 기간 조회, 이름 바꾸기·지우기', () async {
+      await lg.add([
+        {
+          'date': '2026-12-30',
+          'amount': 1000,
+          'currency': 'JPY',
+          'merchant': '라멘',
+          'category': '식비',
+          'tags': ['#연말귀국'],
+        },
+        {
+          'date': '2027-01-02',
+          'amount': 20000,
+          'merchant': '호텔',
+          'category': '여행',
+          'tags': ['연말귀국', '아이'],
+        },
+        {
+          'date': '2027-01-03',
+          'amount': 5000,
+          'merchant': '다이소',
+          'tags': ['아이'],
+        },
+      ]);
+      expect((await lg.meta()).tags, ['연말귀국', '아이']);
+      final trip = await lg.withTag('연말귀국');
+      expect(trip.length, 2);
+      final s = summarize('2027-01', await lg.month('2027-01'), 9.5);
+      expect(s.byTag, [('아이', 25000), ('연말귀국', 20000)]);
+      expect(await lg.renameTag('연말귀국', '2026연말'), 2);
+      expect((await lg.withTag('2026연말')).length, 2);
+      expect((await lg.meta()).tags, ['2026연말', '아이']);
+      expect(await lg.deleteTag('아이'), 2);
+      expect(
+        (await lg.month('2027-01')).every((e) => !tagsOf(e).contains('아이')),
+        true,
+      );
+    });
+
+    test('카테고리: 이름 바꾸면 기록·규칙도, 지우면 기타로', () async {
+      final (items, _) = await lg.addQuick(['동네빵집 7']);
+      await lg.update([
+        {'id': items[0]['id'], 'category': '카페·간식'},
+      ]);
+      expect(await lg.renameCategory('카페·간식', '간식'), 1);
+      var m = await lg.meta();
+      expect(m.categories.contains('간식'), true);
+      expect(m.categories.contains('카페·간식'), false);
+      expect(m.rules['동네빵집'], '간식');
+      expect((await lg.month(thisMonth())).single['category'], '간식');
+      expect(await lg.deleteCategory('간식'), 1);
+      m = await lg.meta();
+      expect(m.rules.containsKey('동네빵집'), false);
+      expect((await lg.month(thisMonth())).single['category'], '기타');
+      await lg.moveItem(false, '기타', -1);
+      m = await lg.meta();
+      expect(m.categories.indexOf('기타'), m.categories.length - 2);
     });
 
     test('지우기', () async {

@@ -71,6 +71,9 @@ abstract class Backend {
     String? version,
     String message,
   );
+
+  /// 폴더 안 파일 이름들 (폴더가 없으면 빈 목록)
+  Future<List<String>> list(String dir);
 }
 
 // ───────────────────────── 메타 (카테고리·학습) ─────────────────────────
@@ -163,8 +166,10 @@ class Meta {
     Map<String, String>? shortcuts,
     List<String>? recent,
     List<Json>? recurring,
+    List<String>? tags,
     this.jpyRate = 9.5,
-  }) : categories = categories ?? [...defaultCategories],
+  }) : tags = tags ?? [],
+       categories = categories ?? [...defaultCategories],
        rules = rules ?? {},
        shortcuts = shortcuts ?? {},
        recent = recent ?? [],
@@ -181,6 +186,15 @@ class Meta {
 
   /// 최근 쓴 카테고리 (확인 버튼 순서용, 앞이 최신)
   final List<String> recent;
+
+  /// 태그 목록 (순서 = 표시 순서). 기록에 새 태그가 붙으면 자동으로 추가됨
+  final List<String> tags;
+
+  void addTags(Iterable<String> ts) {
+    for (final t in ts) {
+      if (!tags.contains(t)) tags.add(t);
+    }
+  }
 
   /// 1엔 = 몇 원 (엔화 기록에 krw 가 없을 때 환산용)
   double jpyRate;
@@ -202,6 +216,7 @@ class Meta {
       rules: m(v['rules']),
       shortcuts: m(v['shortcuts']),
       recent: l(v['recent']),
+      tags: l(v['tags']),
       recurring: [
         for (final r in (v['recurring'] as List? ?? []))
           if (r is Map) r.cast<String, dynamic>(),
@@ -215,6 +230,7 @@ class Meta {
     'rules': rules,
     'shortcuts': shortcuts,
     'recent': recent,
+    'tags': tags,
     'recurring': recurring,
     'jpyRate': jpyRate,
   };
@@ -334,6 +350,12 @@ Json normalize(Json raw, Meta meta, {String source = 'app', DateTime? now}) {
   }
   e['category'] = cat;
   e['source'] ??= source;
+  final tags = cleanTags(e['tags']);
+  if (tags.isEmpty) {
+    e.remove('tags');
+  } else {
+    e['tags'] = tags;
+  }
   // 지출인데 카테고리를 모르거나, AI 가 물어볼 게 있으면 확인 필요
   final needAsk = e['ask'] is Map;
   if (e['status'] != 'ok' && e['status'] != 'pending') {
@@ -348,6 +370,20 @@ Json normalize(Json raw, Meta meta, {String source = 'app', DateTime? now}) {
   );
   return e;
 }
+
+/// 태그 목록 정리: 앞의 # 떼고, 빈 것·중복 빼기
+List<String> cleanTags(Object? v) {
+  if (v is! List) return [];
+  final out = <String>[];
+  for (final x in v) {
+    final t = '$x'.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    if (t.isNotEmpty && !out.contains(t)) out.add(t);
+  }
+  return out;
+}
+
+/// 기록의 태그
+List<String> tagsOf(Json e) => cleanTags(e['tags']);
 
 // ───────────────────────── 한 줄 입력 ("붕3", "어제 다이소 12") ─────────────────────────
 
@@ -365,6 +401,11 @@ Json? parseQuick(String line, Meta meta, {DateTime? now}) {
   final n = now ?? DateTime.now();
   var s = line.trim();
   if (s.isEmpty) return null;
+
+  // #태그
+  final tagRe = RegExp(r'#(\S+)');
+  final tags = [for (final m in tagRe.allMatches(s)) m[1]!];
+  s = s.replaceAll(tagRe, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   var kind = 'expense';
   if (s.startsWith('+')) {
@@ -433,6 +474,7 @@ Json? parseQuick(String line, Meta meta, {DateTime? now}) {
     'currency': yen ? 'JPY' : 'KRW',
     'kind': kind,
     'merchant': name,
+    if (tags.isNotEmpty) 'tags': tags,
     'source': 'quick',
   };
 }
@@ -448,12 +490,16 @@ class MonthSummary {
     required this.pending,
     required this.count,
     required this.prevExpense,
+    this.byTag = const [],
   });
   final String month;
   final int expense, income, count, prevExpense;
 
   /// 카테고리별 지출 (큰 순)
   final List<(String, int)> byCategory;
+
+  /// 태그별 지출 (큰 순). 한 기록이 여러 태그에 들어갈 수 있어서 합이 총지출보다 클 수 있음
+  final List<(String, int)> byTag;
   final int pending;
 
   Json toJson() => {
@@ -465,6 +511,9 @@ class MonthSummary {
     'pending': pending,
     'by_category': [
       for (final (c, v) in byCategory) {'category': c, 'krw': v},
+    ],
+    'by_tag': [
+      for (final (t, v) in byTag) {'tag': t, 'krw': v},
     ],
   };
 }
@@ -486,6 +535,13 @@ MonthSummary summarize(
     byCat[c] = (byCat[c] ?? 0) + krwOf(e, jpyRate);
   }
   final sorted = byCat.entries.toList()..sort((a, b) => b.value - a.value);
+  final byTag = <String, int>{};
+  for (final e in items.where((e) => e['kind'] == 'expense')) {
+    for (final t in tagsOf(e)) {
+      byTag[t] = (byTag[t] ?? 0) + krwOf(e, jpyRate);
+    }
+  }
+  final tagSorted = byTag.entries.toList()..sort((a, b) => b.value - a.value);
   return MonthSummary(
     month: ym,
     expense: sumExp(items),
@@ -496,6 +552,7 @@ MonthSummary summarize(
     pending: items.where((e) => e['status'] == 'pending').length,
     count: items.length,
     prevExpense: sumExp(prev),
+    byTag: [for (final e in tagSorted) (e.key, e.value)],
   );
 }
 
@@ -584,6 +641,7 @@ class Ledger {
         d.addAll(l.where((e) => !ids.contains(e['id'])));
       });
     }
+    await _registerTags(items, m);
     return items;
   }
 
@@ -676,6 +734,7 @@ class Ledger {
         });
       }
     }
+    await _registerTags(out, await meta());
     if (learned.isNotEmpty || shorts.isNotEmpty) {
       await mutateMeta('learn ${learned.length + shorts.length}', (m) {
         m.shortcuts.addAll(shorts);
@@ -737,6 +796,149 @@ class Ledger {
       }
     }
     return n;
+  }
+
+  Future<void> _registerTags(List<Json> items, Meta m) async {
+    final fresh = {for (final e in items) ...tagsOf(e)}
+        .where((t) => !m.tags.contains(t))
+        .toList();
+    if (fresh.isNotEmpty) {
+      await mutateMeta('tags +${fresh.length}', (mm) => mm.addTags(fresh));
+    }
+  }
+
+  /// 기록이 있는 달들 (오래된 순)
+  Future<List<String>> months() async {
+    final re = RegExp(r'^\d{4}-\d{2}\.jsonl$');
+    return [
+      for (final f in await backend.list(dir))
+        if (re.hasMatch(f)) f.substring(0, 7),
+    ]..sort();
+  }
+
+  /// 모든 달의 기록을 고침. change 가 true 를 돌려준 기록 수
+  Future<int> _rewriteAll(String message, bool Function(Json e) change) async {
+    var n = 0;
+    for (final ym in await months()) {
+      final cur = await month(ym);
+      if (!cur.any((e) => change(Json.of(e)))) continue; // 바뀔 게 없으면 안 씀
+      var k = 0;
+      await mutateMonth(ym, message, (d) {
+        k = 0;
+        for (final e in d) {
+          if (change(e)) k++;
+        }
+      });
+      n += k;
+    }
+    return n;
+  }
+
+  /// 태그가 붙은 기록 전부 (모든 달, 최근이 위)
+  Future<List<Json>> withTag(String tag) async {
+    final out = <Json>[];
+    for (final ym in await months()) {
+      out.addAll((await month(ym)).where((e) => tagsOf(e).contains(tag)));
+    }
+    sortEntries(out);
+    return out;
+  }
+
+  Future<void> addCategory(String c) => mutateMeta('category +$c', (m) {
+    if (!m.categories.contains(c)) m.categories.add(c);
+  });
+
+  Future<void> addTag(String t) => mutateMeta('tag +$t', (m) => m.addTags([t]));
+
+  /// 카테고리·태그 순서 바꾸기 (delta = -1 위로, +1 아래로)
+  Future<void> moveItem(bool isTag, String name, int delta) =>
+      mutateMeta('move $name', (m) {
+        final l = isTag ? m.tags : m.categories;
+        final i = l.indexOf(name), j = i + delta;
+        if (i < 0 || j < 0 || j >= l.length) return;
+        l[i] = l[j];
+        l[j] = name;
+      });
+
+  /// 카테고리 이름 바꾸기 — 지난 기록·학습 규칙·고정 항목까지 같이
+  Future<int> renameCategory(String from, String to) async {
+    if (from == to || to.trim().isEmpty) return 0;
+    await mutateMeta('category $from → $to', (m) {
+      final i = m.categories.indexOf(from);
+      if (m.categories.contains(to)) {
+        m.categories.remove(from);
+      } else if (i >= 0) {
+        m.categories[i] = to;
+      }
+      m.rules.updateAll((k, v) => v == from ? to : v);
+      for (var k = 0; k < m.recent.length; k++) {
+        if (m.recent[k] == from) m.recent[k] = to;
+      }
+      for (final r in m.recurring) {
+        if (r['category'] == from) r['category'] = to;
+      }
+    });
+    return _rewriteAll('category $from → $to', (e) {
+      if (e['category'] != from) return false;
+      e['category'] = to;
+      return true;
+    });
+  }
+
+  /// 카테고리 지우기 — 그 기록들은 '기타'로 (기타가 없으면 확인 필요로)
+  Future<int> deleteCategory(String c) async {
+    final m0 = await meta();
+    final to = (c != '기타' && m0.categories.contains('기타')) ? '기타' : '';
+    await mutateMeta('category -$c', (m) {
+      m.categories.remove(c);
+      m.recent.remove(c);
+      m.rules.removeWhere((k, v) => v == c);
+      for (final r in m.recurring) {
+        if (r['category'] == c) r['category'] = to;
+      }
+    });
+    return _rewriteAll('category -$c', (e) {
+      if (e['category'] != c) return false;
+      e['category'] = to;
+      if (to.isEmpty && e['kind'] == 'expense') e['status'] = 'pending';
+      return true;
+    });
+  }
+
+  /// 태그 이름 바꾸기 (같은 이름이 있으면 합쳐짐)
+  Future<int> renameTag(String from, String to) async {
+    to = to.trim().replaceFirst(RegExp(r'^#+'), '');
+    if (from == to || to.isEmpty) return 0;
+    await mutateMeta('tag $from → $to', (m) {
+      final i = m.tags.indexOf(from);
+      if (m.tags.contains(to)) {
+        m.tags.remove(from);
+      } else if (i >= 0) {
+        m.tags[i] = to;
+      }
+    });
+    return _rewriteAll('tag $from → $to', (e) {
+      final t = tagsOf(e);
+      if (!t.contains(from)) return false;
+      e['tags'] = cleanTags([for (final x in t) x == from ? to : x]);
+      return true;
+    });
+  }
+
+  /// 태그 지우기 — 모든 기록에서 빠짐
+  Future<int> deleteTag(String tag) async {
+    await mutateMeta('tag -$tag', (m) => m.tags.remove(tag));
+    return _rewriteAll('tag -$tag', (e) {
+      final t = tagsOf(e);
+      if (!t.contains(tag)) return false;
+      t.remove(tag);
+      if (t.isEmpty) {
+        e.remove('tags');
+      } else {
+        e['tags'] = t;
+      }
+      return true;
+    });
   }
 
   /// 고정 수입·지출 중 날짜가 된 것을 기록 (여러 기기에서 불러도 중복 없음,

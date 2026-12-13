@@ -62,6 +62,28 @@ class GhBackend implements Backend {
   }
 
   @override
+  Future<List<String>> list(String dir) async {
+    final rs = await _http
+        .get(
+          _uri(dir, {
+            'ref': cfg.branch,
+            't': '${DateTime.now().millisecondsSinceEpoch}',
+          }),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 20));
+    if (rs.statusCode == 404) return [];
+    final text = utf8.decode(rs.bodyBytes);
+    if (rs.statusCode != 200) throw LedgerError(_explain(rs.statusCode, text));
+    final j = jsonDecode(text);
+    if (j is! List) return [];
+    return [
+      for (final f in j)
+        if (f is Map && f['type'] == 'file') '${f['name']}',
+    ];
+  }
+
+  @override
   Future<String?> write(
     String path,
     String text,

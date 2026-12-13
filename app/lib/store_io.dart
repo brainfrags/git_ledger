@@ -81,6 +81,15 @@ class LocalBackend implements Backend {
     await f.writeAsString(text);
     return _ver(text);
   }
+
+  @override
+  Future<List<String>> list(String dir) async {
+    final d = Directory('${root.path}$_sep${dir.replaceAll('/', _sep)}');
+    if (!d.existsSync()) return [];
+    return [
+      for (final f in d.listSync().whereType<File>()) f.uri.pathSegments.last,
+    ];
+  }
 }
 
 File get _langFile => File('$homeDir$_sep.git_ledger_ui.json');

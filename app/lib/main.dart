@@ -85,6 +85,11 @@ Color catColor(Meta m, String c) {
   return i < 0 ? const Color(0xFF818B98) : catColors[i % catColors.length];
 }
 
+/// 태그 색 (이름으로 고정)
+Color tagColor(String t) =>
+    catColors[t.codeUnits.fold<int>(7, (a, c) => (a * 31 + c) & 0x7fffffff) %
+        catColors.length];
+
 ThemeData buildTheme(Pal p, Brightness b, [String l = 'ja']) => ThemeData(
   useMaterial3: true,
   brightness: b,
@@ -538,7 +543,7 @@ class _HomePageState extends State<HomePage> {
           child: Text(
             flash ??
                 tr(
-                  '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건',
+                  '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · #태그 · + 수입 · > 이동 · ; 로 여러 건',
                 ),
             style: TextStyle(
               fontSize: 13,
@@ -845,6 +850,14 @@ class _HomePageState extends State<HomePage> {
                     _chip(tr('확인 필요'), p.warn)
                   else if (cat.isNotEmpty)
                     _chip(nameOf(cat), catColor(meta, cat)),
+                  for (final t in tagsOf(e))
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: InkWell(
+                        onTap: () => openTag(t),
+                        child: _chip('#$t', tagColor(t)),
+                      ),
+                    ),
                   if (memo.isNotEmpty)
                     Flexible(
                       child: Padding(
@@ -991,7 +1004,44 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
+          if (s.byTag.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: p.border),
+            const SizedBox(height: 12),
+            Text(tr('태그별'), style: TextStyle(color: p.muted)),
+            const SizedBox(height: 6),
+            for (final (t, v) in s.byTag)
+              InkWell(
+                onTap: () => openTag(t),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      _chip('#$t', tagColor(t)),
+                      const Spacer(),
+                      Text(
+                        money(v),
+                        style: TextStyle(
+                          color: p.fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, size: 18, color: p.muted),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> openTag(String t) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TagPage(ledger: lg, tag: t, meta: meta),
       ),
     );
   }
@@ -1024,11 +1074,13 @@ class _EditDialogState extends State<_EditDialog> {
   late String currency = e['currency'] as String? ?? 'KRW';
   late String kind = e['kind'] as String? ?? 'expense';
   late String category = e['category'] as String? ?? '';
+  late List<String> tags = tagsOf(e);
+  final newTag = TextEditingController();
   String? err;
 
   @override
   void dispose() {
-    for (final c in [date, merchant, amount, memo]) {
+    for (final c in [date, merchant, amount, memo, newTag]) {
       c.dispose();
     }
     super.dispose();
@@ -1053,6 +1105,8 @@ class _EditDialogState extends State<_EditDialog> {
     put('currency', currency);
     put('kind', kind);
     put('category', category);
+    if (newTag.text.trim().isNotEmpty) tags = cleanTags([...tags, newTag.text]);
+    if (tags.join('\u0000') != tagsOf(e).join('\u0000')) patch['tags'] = tags;
     if (kind != 'expense' && e['status'] == 'pending') patch['status'] = 'ok';
     Navigator.pop(context, _EditResult(patch));
   }
@@ -1063,6 +1117,7 @@ class _EditDialogState extends State<_EditDialog> {
     if (category.isNotEmpty && !cats.contains(category)) cats.add(category);
     return AlertDialog(
       title: Text(tr('고치기')),
+      scrollable: true,
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1124,6 +1179,37 @@ class _EditDialogState extends State<_EditDialog> {
                 ],
               ),
             ],
+            const SizedBox(height: 16),
+            Text(
+              tr('태그'),
+              style: TextStyle(color: Pal.of(context).muted, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in {...widget.meta.tags, ...tags})
+                  FilterChip(
+                    label: Text('#$t'),
+                    selected: tags.contains(t),
+                    onSelected: (v) => setState(() {
+                      tags = v ? [...tags, t] : (tags..remove(t));
+                    }),
+                  ),
+              ],
+            ),
+            TextField(
+              controller: newTag,
+              decoration: InputDecoration(
+                labelText: tr('새 태그'),
+                prefixText: '#',
+              ),
+              onSubmitted: (v) => setState(() {
+                tags = cleanTags([...tags, v]);
+                newTag.clear();
+              }),
+            ),
             if (err != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -1441,6 +1527,19 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               if (widget.ledger != null) ...[
+                const SizedBox(height: 32),
+                Text(tr('카테고리'), style: section),
+                const SizedBox(height: 8),
+                NameListSection(ledger: widget.ledger!, isTag: false),
+                const SizedBox(height: 32),
+                Text(tr('태그'), style: section),
+                const SizedBox(height: 4),
+                Text(
+                  tr('입력할 때 #태그 로 붙여요. 여행·사람 등 묶어 보기용 (한 기록에 여러 개)'),
+                  style: TextStyle(color: p.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                NameListSection(ledger: widget.ledger!, isTag: true),
                 const SizedBox(height: 32),
                 Text(tr('고정 수입·지출'), style: section),
                 const SizedBox(height: 4),
@@ -1978,6 +2077,372 @@ class _RecurringDialogState extends State<_RecurringDialog> {
         ),
         FilledButton(onPressed: save, child: Text(tr('저장'))),
       ],
+    );
+  }
+}
+
+// ───────────────────────── 카테고리·태그 관리 ─────────────────────────
+
+class NameListSection extends StatefulWidget {
+  const NameListSection({super.key, required this.ledger, required this.isTag});
+  final Ledger ledger;
+  final bool isTag;
+  @override
+  State<NameListSection> createState() => _NameListSectionState();
+}
+
+class _NameListSectionState extends State<NameListSection> {
+  List<String>? names;
+  bool busy = false;
+  String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final m = await widget.ledger.meta();
+      if (mounted) setState(() => names = widget.isTag ? m.tags : m.categories);
+    } catch (e) {
+      if (mounted) setState(() => err = '$e');
+    }
+  }
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() {
+      busy = true;
+      err = null;
+    });
+    try {
+      await f();
+    } catch (e) {
+      err = '$e';
+    }
+    await _load();
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<String?> _ask(String title, [String initial = '']) async {
+    final c = TextEditingController(text: initial);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: InputDecoration(prefixText: widget.isTag ? '#' : null),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('취소')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: Text(tr('저장')),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
+    final v = r?.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<void> _add() async {
+    final v = await _ask(tr('추가'));
+    if (v == null) return;
+    if (names?.contains(v) == true)
+      return setState(() => err = tr('같은 이름이 이미 있어요'));
+    await _run(
+      () =>
+          widget.isTag ? widget.ledger.addTag(v) : widget.ledger.addCategory(v),
+    );
+  }
+
+  Future<void> _rename(String n) async {
+    final v = await _ask(tr('이름 바꾸기'), widget.isTag ? n : nameOf(n));
+    if (v == null || v == n) return;
+    await _run(() async {
+      widget.isTag
+          ? await widget.ledger.renameTag(n, v)
+          : await widget.ledger.renameCategory(n, v);
+    });
+  }
+
+  Future<void> _delete(String n) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('삭제할까요?')),
+        content: Text(
+          widget.isTag
+              ? tr('이 태그는 모든 기록에서 빠져요')
+              : tr('이 카테고리 기록은 "{x}"로 옮겨져요', {'x': nameOf('기타')}),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('취소')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('삭제')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(() async {
+      widget.isTag
+          ? await widget.ledger.deleteTag(n)
+          : await widget.ledger.deleteCategory(n);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final l = names;
+    if (l == null) {
+      return Text(
+        err ?? '…',
+        style: TextStyle(color: err == null ? p.muted : p.bad),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (l.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(tr('아직 없어요'), style: TextStyle(color: p.muted)),
+          ),
+        for (final (i, n) in l.indexed)
+          Container(
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: p.border)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.isTag ? '#$n' : nameOf(n),
+                    style: TextStyle(
+                      color: widget.isTag
+                          ? tagColor(n)
+                          : catColor(Meta(categories: l), n),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('위로'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: busy || i == 0
+                      ? null
+                      : () => _run(
+                          () => widget.ledger.moveItem(widget.isTag, n, -1),
+                        ),
+                  icon: const Icon(Icons.arrow_upward, size: 18),
+                ),
+                IconButton(
+                  tooltip: tr('아래로'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: busy || i == l.length - 1
+                      ? null
+                      : () => _run(
+                          () => widget.ledger.moveItem(widget.isTag, n, 1),
+                        ),
+                  icon: const Icon(Icons.arrow_downward, size: 18),
+                ),
+                IconButton(
+                  tooltip: tr('이름 바꾸기'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: busy ? null : () => _rename(n),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+                IconButton(
+                  tooltip: tr('삭제'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: busy ? null : () => _delete(n),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: busy ? null : _add,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('추가')),
+            ),
+            const SizedBox(width: 12),
+            if (busy)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ],
+        ),
+        if (err != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(err!, style: TextStyle(color: p.bad)),
+          ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────── 태그 한 개 전체 기간 (여행별 결산 등) ─────────────────────────
+
+class TagPage extends StatefulWidget {
+  const TagPage({
+    super.key,
+    required this.ledger,
+    required this.tag,
+    required this.meta,
+  });
+  final Ledger ledger;
+  final String tag;
+  final Meta meta;
+  @override
+  State<TagPage> createState() => _TagPageState();
+}
+
+class _TagPageState extends State<TagPage> {
+  List<Json>? items;
+  String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.ledger
+        .withTag(widget.tag)
+        .then(
+          (l) => mounted ? setState(() => items = l) : null,
+          onError: (e) => mounted ? setState(() => err = '$e') : null,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final l = items;
+    final rate = widget.meta.jpyRate;
+    final spend = l == null
+        ? 0
+        : l
+              .where((e) => e['kind'] == 'expense')
+              .fold<int>(0, (a, e) => a + krwOf(e, rate));
+    final byCat = <String, int>{};
+    for (final e in (l ?? <Json>[]).where((e) => e['kind'] == 'expense')) {
+      final c = (e['category'] as String? ?? '').isEmpty
+          ? '확인 필요'
+          : e['category'] as String;
+      byCat[c] = (byCat[c] ?? 0) + krwOf(e, rate);
+    }
+    final cats = byCat.entries.toList()..sort((a, b) => b.value - a.value);
+    return Scaffold(
+      appBar: AppBar(title: Text('#${widget.tag}')),
+      body: l == null
+          ? Center(
+              child: Text(
+                err ?? '…',
+                style: TextStyle(color: err == null ? p.muted : p.bad),
+              ),
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Text(tr('지출 합계'), style: TextStyle(color: p.muted)),
+                    Text(
+                      money(spend),
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        color: p.fg,
+                      ),
+                    ),
+                    Text(
+                      tr('전체 기간 {n}건', {'n': l.length}),
+                      style: TextStyle(color: p.muted),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final MapEntry(key: c, value: v) in cats)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            Text(nameOf(c), style: TextStyle(color: p.fg)),
+                            const Spacer(),
+                            Text(
+                              money(v),
+                              style: TextStyle(
+                                color: p.fg,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    Divider(height: 1, color: p.border),
+                    for (final e in l)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: p.border)),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 92,
+                              child: Text(
+                                (e['date'] as String)
+                                    .substring(2)
+                                    .replaceAll('-', '/'),
+                                style: TextStyle(color: p.muted),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${e['merchant'] ?? ''}'
+                                '${(e['category'] as String? ?? '').isEmpty ? '' : '  ·  ${nameOf(e['category'] as String)}'}',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: p.fg),
+                              ),
+                            ),
+                            Text(
+                              '${e['kind'] == 'income' ? '+' : ''}${e['currency'] == 'JPY' ? '${money(e['amount'] as num, 'JPY')} (≈${money(krwOf(e, rate))})' : money(e['amount'] as num)}',
+                              style: TextStyle(
+                                color: e['kind'] == 'income' ? p.good : p.fg,
+                                fontWeight: FontWeight.w600,
+                                decoration: e['kind'] == 'transfer'
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }
