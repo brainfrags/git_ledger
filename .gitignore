@@ -1,0 +1,7 @@
+_지울것/
+git_ledger_mcp.exe
+node_modules/
+mcp/.dart_tool/
+mcp/pubspec.lock
+mcp/git_ledger_mcp.exe
+docs/

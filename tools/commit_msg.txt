@@ -1,0 +1,4 @@
+Git Ledger: 첫 버전 (Windows 앱 + 웹앱 + MCP)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

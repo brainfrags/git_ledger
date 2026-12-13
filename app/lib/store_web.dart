@@ -1,0 +1,28 @@
+// 웹(iPhone 홈 화면 앱) 용: 설정은 브라우저 저장소, 저장은 GitHub 만
+import 'dart:convert';
+
+import 'package:web/web.dart' as web;
+
+import 'gh_backend.dart';
+import 'ledger.dart';
+
+const supportsLocal = false;
+const _key = 'git_ledger_config';
+
+String get defaultLocalPath => '';
+
+Future<LedgerConfig?> loadConfig() async {
+  try {
+    final s = web.window.localStorage.getItem(_key);
+    return s == null ? null : LedgerConfig.fromJson(jsonDecode(s));
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> saveConfig(LedgerConfig c) async =>
+    web.window.localStorage.setItem(_key, jsonEncode(c.toJson()));
+
+Backend makeBackend(LedgerConfig c) => GhBackend(c);
+
+Future<Map<String, String>> readLocalFiles(LedgerConfig c) async => {};

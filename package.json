@@ -1,0 +1,15 @@
+{
+  "name": "git-ledger",
+  "private": true,
+  "scripts": {
+    "build": "npm run build:mcp && npm run build:app",
+    "build:mcp": "cd mcp && C:\\Flutter\\flutter\\bin\\cache\\dart-sdk\\bin\\dart.exe pub get && C:\\Flutter\\flutter\\bin\\cache\\dart-sdk\\bin\\dart.exe compile exe bin\\git_ledger_mcp.dart -o git_ledger_mcp.exe && cd .. && node tools/swap_mcp.js",
+    "build:app": "taskkill /im git_ledger.exe /f >nul 2>&1 & cd app && C:\\Flutter\\flutter\\bin\\flutter.bat build windows --release --no-tree-shake-icons && cd .. && node tools/launch.js",
+    "build:apk": "cd app && C:\\Flutter\\flutter\\bin\\flutter.bat build apk --release --no-tree-shake-icons",
+    "launch": "node tools/launch.js",
+    "smoke:mcp": "node tools/smoke_mcp.js",
+    "build:web": "cd app && C:\\Flutter\\flutter\\bin\\flutter.bat build web --release --no-tree-shake-icons --base-href /git_ledger/",
+    "deploy:web": "npm run build:web && node tools/deploy_web.js",
+    "git:first": "git init -b main && git remote add origin https://github.com/brainfrags/git_ledger.git && git add -A && git commit -q -F tools/commit_msg.txt && git push -u origin main"
+  }
+}

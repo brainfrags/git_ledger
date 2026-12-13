@@ -1,0 +1,140 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:git_ledger/ledger.dart';
+import 'package:git_ledger/store_io.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 13, 12);
+  final meta = Meta(shortcuts: {'붕': '붕어빵'});
+
+  group('한 줄 입력', () {
+    test('붕3 → 붕어빵 3,000원', () {
+      final e = parseQuick('붕3', meta, now: now)!;
+      expect(e['merchant'], '붕어빵');
+      expect(e['amount'], 3000);
+      expect(e['currency'], 'KRW');
+      expect(e['date'], '2026-12-13');
+    });
+    test('어제 다이소 12 → 12,000원, 어제 날짜', () {
+      final e = parseQuick('어제 다이소 12', meta, now: now)!;
+      expect(e['merchant'], '다이소');
+      expect(e['amount'], 12000);
+      expect(e['date'], '2026-12-12');
+    });
+    test('점심 9.5 → 9,500원', () {
+      expect(parseQuick('점심 9.5', meta, now: now)!['amount'], 9500);
+    });
+    test('단위: 1.2만, 3500원, 12,000', () {
+      expect(parseQuick('마트 1.2만', meta, now: now)!['amount'], 12000);
+      expect(parseQuick('택시 3500원', meta, now: now)!['amount'], 3500);
+      expect(parseQuick('쿠팡 12,000', meta, now: now)!['amount'], 12000);
+    });
+    test('엔화: 편의점 680엔, ¥1200 로손', () {
+      final a = parseQuick('편의점 680엔', meta, now: now)!;
+      expect([a['amount'], a['currency']], [680, 'JPY']);
+      final b = parseQuick('¥1200 로손', meta, now: now)!;
+      expect([b['amount'], b['currency'], b['merchant']], [1200, 'JPY', '로손']);
+    });
+    test('12/3 날짜, + 수입, > 이동', () {
+      expect(parseQuick('12/3 약국 8', meta, now: now)!['date'], '2026-12-03');
+      expect(parseQuick('+월급 350만', meta, now: now)!['kind'], 'income');
+      expect(parseQuick('>트래블월렛 50만', meta, now: now)!['kind'], 'transfer');
+    });
+    test('금액 없으면 null', () {
+      expect(parseQuick('다이소', meta, now: now), isNull);
+    });
+  });
+
+  group('장부', () {
+    late Directory tmp;
+    late Ledger lg;
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('ledger_test');
+      lg = Ledger(LocalBackend(tmp));
+    });
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    test('아는 가게는 자동 분류, 모르는 가게는 확인 필요', () async {
+      final (items, bad) = await lg.addQuick(['다이소 5', '동네빵집 7', '뭐지']);
+      expect(bad, ['뭐지']);
+      expect(items[0]['category'], '생활용품');
+      expect(items[0]['status'], 'ok');
+      expect(items[1]['category'], '');
+      expect(items[1]['status'], 'pending');
+    });
+
+    test('카테고리를 고치면 학습해서 다음부터 자동', () async {
+      final (items, _) = await lg.addQuick(['동네빵집 7']);
+      await lg.update([
+        {'id': items[0]['id'], 'category': '카페·간식'},
+      ]);
+      final m = await lg.meta();
+      expect(m.rules['동네빵집'], '카페·간식');
+      expect(m.recent.first, '카페·간식');
+      final (again, _) = await lg.addQuick(['동네빵집 4']);
+      expect(again[0]['category'], '카페·간식');
+      expect(again[0]['status'], 'ok');
+    });
+
+    test('짧게 쓴 이름을 고치면 약어 학습', () async {
+      final (items, _) = await lg.addQuick(['떡3']);
+      await lg.update([
+        {'id': items[0]['id'], 'merchant': '떡볶이', 'category': '식비'},
+      ]);
+      final m = await lg.meta();
+      expect(m.shortcuts['떡'], '떡볶이');
+      final (again, _) = await lg.addQuick(['떡4']);
+      expect(again[0]['merchant'], '떡볶이');
+      expect(again[0]['category'], '식비');
+    });
+
+    test('날짜를 다른 달로 바꾸면 그 달로 옮겨짐', () async {
+      final (items, _) = await lg.addQuick(['다이소 5']);
+      final id = items[0]['id'] as String;
+      final ym = id.split('_').first;
+      final other = shiftMonth(ym, -1);
+      await lg.update([
+        {'id': id, 'date': '$other-15'},
+      ]);
+      expect(await lg.month(ym), isEmpty);
+      expect((await lg.month(other)).single['id'], id);
+    });
+
+    test('월 요약: 이동은 지출에서 빠지고 엔화는 환산', () async {
+      final ym = thisMonth();
+      await lg.add([
+        {'date': '$ym-01', 'amount': 10000, 'merchant': '다이소'},
+        {'date': '$ym-02', 'amount': 1000, 'currency': 'JPY', 'merchant': '로손', 'category': '식비'},
+        {'date': '$ym-03', 'amount': 500000, 'kind': 'transfer', 'merchant': '트래블월렛'},
+        {'date': '$ym-04', 'amount': 3000000, 'kind': 'income', 'merchant': '월급'},
+      ]);
+      final s = await lg.summary(ym);
+      expect(s.expense, 10000 + 9500);
+      expect(s.income, 3000000);
+      expect(s.byCategory.first, ('생활용품', 10000));
+    });
+
+    test('다른 저장소 데이터 합치기 (로컬 → GitHub 옮기기)', () async {
+      final (items, _) = await lg.addQuick(['다이소 5', '동네빵집 7']);
+      await lg.update([
+        {'id': items[1]['id'], 'category': '카페·간식'},
+      ]);
+      final files = await readLocalFiles(
+        LedgerConfig(local: tmp.path),
+      );
+      final tmp2 = Directory.systemTemp.createTempSync('ledger_test2');
+      final dst = Ledger(LocalBackend(tmp2));
+      expect(await dst.importData(files), 2);
+      expect(await dst.importData(files), 0); // 두 번 해도 중복 없음
+      expect((await dst.meta()).rules['동네빵집'], '카페·간식');
+      tmp2.deleteSync(recursive: true);
+    });
+
+    test('지우기', () async {
+      final (items, _) = await lg.addQuick(['다이소 5', '약국 3']);
+      expect(await lg.delete([items[0]['id'] as String]), 1);
+      expect((await lg.month(thisMonth())).length, 1);
+    });
+  });
+}

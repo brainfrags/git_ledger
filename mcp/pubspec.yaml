@@ -1,0 +1,6 @@
+name: git_ledger_mcp
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  http: ^1.2.2
