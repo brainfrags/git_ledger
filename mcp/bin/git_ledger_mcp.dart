@@ -136,7 +136,7 @@ const tools = [
   },
   {
     'name': 'get_meta',
-    'description': '카테고리 목록, 학습한 가게 규칙, 약어, 엔화 환율(1엔=몇 원)',
+    'description': '카테고리 목록, 학습한 가게 규칙, 약어, 엔화 환율(1엔=몇 원), 고정 수입·지출(recurring)',
     'inputSchema': {'type': 'object', 'properties': {}},
   },
   {
@@ -161,6 +161,12 @@ const tools = [
           'items': {'type': 'string'},
         },
         'jpy_rate': {'type': 'number'},
+        'recurring': {
+          'type': 'array',
+          'description':
+              '고정 수입·지출 목록 통째로 교체 (get_meta 의 recurring 을 고쳐서 넘길 것). 항목: {id, name, amount, currency, kind, category, day(1~31), since(YYYY-MM), last}',
+          'items': {'type': 'object'},
+        },
       },
     },
   },
@@ -186,6 +192,7 @@ Future<Object> callTool(String name, Json a) async {
       );
       return {'added': items};
     case 'list_entries':
+      await lg.applyRecurring(); // 고정 수입·지출 중 날짜가 된 것 먼저 기록
       final ym = (a['month'] as String?) ?? thisMonth();
       var l = await lg.month(ym);
       if (a['pending_only'] == true) {
@@ -211,6 +218,7 @@ Future<Object> callTool(String name, Json a) async {
     case 'delete_entries':
       return {'deleted': await lg.delete((a['ids'] as List).cast<String>())};
     case 'month_summary':
+      await lg.applyRecurring();
       return (await lg.summary((a['month'] as String?) ?? thisMonth())).toJson();
     case 'get_meta':
       return (await lg.meta()).toJson();
@@ -234,6 +242,15 @@ Future<Object> callTool(String name, Json a) async {
             ..addAll((a['categories'] as List).map((e) => '$e'));
         }
         if (a['jpy_rate'] is num) m.jpyRate = (a['jpy_rate'] as num).toDouble();
+        if (a['recurring'] is List) {
+          m.recurring
+            ..clear()
+            ..addAll(
+              (a['recurring'] as List).map(
+                (e) => (e as Map).cast<String, dynamic>(),
+              ),
+            );
+        }
       });
       return m.toJson();
   }

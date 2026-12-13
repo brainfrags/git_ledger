@@ -336,7 +336,8 @@ Return ONLY JSON: {"results":[{"id":"...","category":"...","kind":"expense","ask
   final j = _json(await askLlm(prompt));
   return {
     for (final r in (j['results'] as List? ?? []))
-      if (r is Map && r['id'] is String) r['id'] as String: r.cast<String, dynamic>(),
+      if (r is Map && r['id'] is String)
+        r['id'] as String: r.cast<String, dynamic>(),
   };
 }
 

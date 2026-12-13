@@ -1,4 +1,4 @@
-AI 연결(Claude/OpenAI/Gemini 키·모델) + AI 분류·문자/명세서 읽기, 하단 저장 위치 줄 제거
+고정 수입·지출: 설정에서 매달 며칠/얼마 등록 → 그날 자동 기록 (앱·MCP)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

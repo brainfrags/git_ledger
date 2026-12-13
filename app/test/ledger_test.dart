@@ -164,12 +164,54 @@ void main() {
         {
           'amount': 3500,
           'merchant': 'GS25 역삼점',
-          'ask': {'q': '?', 'options': ['식비', '기타']},
+          'ask': {
+            'q': '?',
+            'options': ['식비', '기타'],
+          },
         },
       ]);
       expect(items[0]['category'], '식비');
       expect(items[0]['status'], 'ok');
       expect(items[0].containsKey('ask'), false);
+    });
+
+    test('고정 수입: 그날이 되면 기록, 중복 없음, 지운 건 다시 안 생김', () async {
+      await lg.mutateMeta('t', (m) {
+        m.recurring.add({
+          'id': 'pay',
+          'name': '월급',
+          'amount': 3500000,
+          'kind': 'income',
+          'day': 25,
+          'since': '2026-11',
+        });
+        m.recurring.add({
+          'id': 'rent',
+          'name': '월세',
+          'amount': 800000,
+          'kind': 'expense',
+          'category': '주거·공과금',
+          'day': 31,
+          'since': '2026-11',
+        });
+      });
+      // 12/13: 11월 것만 (11/25 월급, 11/30 월세 — 31일이 없으면 말일)
+      var got = await lg.applyRecurring(now: DateTime(2026, 12, 13));
+      expect(got.map((e) => e['date']).toList()..sort(), [
+        '2026-11-25',
+        '2026-11-30',
+      ]);
+      expect(await lg.applyRecurring(now: DateTime(2026, 12, 13)), isEmpty);
+      // 12/26: 12월 월급
+      got = await lg.applyRecurring(now: DateTime(2026, 12, 26));
+      expect(got.single['id'], '2026-12_rpay');
+      expect(got.single['kind'], 'income');
+      // 지워도 다시 안 생김
+      await lg.delete(['2026-12_rpay']);
+      expect(await lg.applyRecurring(now: DateTime(2026, 12, 27)), isEmpty);
+      // 월세는 카테고리 있어서 확인 필요 아님
+      final nov = await lg.month('2026-11');
+      expect(nov.firstWhere((e) => e['merchant'] == '월세')['status'], 'ok');
     });
 
     test('지우기', () async {

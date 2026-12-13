@@ -162,11 +162,13 @@ class Meta {
     Map<String, String>? rules,
     Map<String, String>? shortcuts,
     List<String>? recent,
+    List<Json>? recurring,
     this.jpyRate = 9.5,
   }) : categories = categories ?? [...defaultCategories],
        rules = rules ?? {},
        shortcuts = shortcuts ?? {},
-       recent = recent ?? [];
+       recent = recent ?? [],
+       recurring = recurring ?? [];
 
   /// 카테고리 (순서 = 표시 순서)
   final List<String> categories;
@@ -183,6 +185,11 @@ class Meta {
   /// 1엔 = 몇 원 (엔화 기록에 krw 가 없을 때 환산용)
   double jpyRate;
 
+  /// 고정 수입·지출: 매달 day 일에 자동 기록
+  ///   {"id","name","amount","currency","kind","category","day",
+  ///    "since": 'YYYY-MM' 등록한 달, "last": 'YYYY-MM' 마지막으로 기록한 달}
+  final List<Json> recurring;
+
   static Meta fromJson(Object? v) {
     if (v is! Map) return Meta();
     Map<String, String> m(Object? x) =>
@@ -194,6 +201,10 @@ class Meta {
       rules: m(v['rules']),
       shortcuts: m(v['shortcuts']),
       recent: l(v['recent']),
+      recurring: [
+        for (final r in (v['recurring'] as List? ?? []))
+          if (r is Map) r.cast<String, dynamic>(),
+      ],
       jpyRate: (v['jpyRate'] as num?)?.toDouble() ?? 9.5,
     );
   }
@@ -203,6 +214,7 @@ class Meta {
     'rules': rules,
     'shortcuts': shortcuts,
     'recent': recent,
+    'recurring': recurring,
     'jpyRate': jpyRate,
   };
 
@@ -724,6 +736,73 @@ class Ledger {
       }
     }
     return n;
+  }
+
+  /// 고정 수입·지출 중 날짜가 된 것을 기록 (여러 기기에서 불러도 중복 없음,
+  /// 지운 건 다시 안 생김). 새로 기록한 것을 돌려줌
+  Future<List<Json>> applyRecurring({DateTime? now}) async {
+    final n = now ?? DateTime.now();
+    final m = await meta();
+    if (m.recurring.isEmpty) return [];
+    final today = dateOf(n), cur = thisMonth(n);
+    final floor = shiftMonth(cur, -2); // 너무 옛날 건 안 채움
+    final due = <String, List<Json>>{};
+    final last = <String, String>{};
+    for (final r in m.recurring) {
+      final id = '${r['id']}';
+      var ym = r['last'] is String
+          ? shiftMonth(r['last'] as String, 1)
+          : (r['since'] as String? ?? cur);
+      if (ym.compareTo(floor) < 0) ym = floor;
+      while (ym.compareTo(cur) <= 0) {
+        final y = int.parse(ym.substring(0, 4)),
+            mo = int.parse(ym.substring(5));
+        final lastDay = DateTime(y, mo + 1, 0).day;
+        final day = ((r['day'] as num?)?.round() ?? 1).clamp(1, lastDay);
+        final date = '$ym-${day.toString().padLeft(2, '0')}';
+        if (date.compareTo(today) > 0) break; // 아직 그날이 안 옴
+        due
+            .putIfAbsent(ym, () => [])
+            .add(
+              normalize(
+                {
+                  'id': '${ym}_r$id',
+                  'date': date,
+                  'amount': r['amount'],
+                  'currency': r['currency'] ?? 'KRW',
+                  'kind': r['kind'] ?? 'income',
+                  'merchant': r['name'] ?? '',
+                  'category': r['category'] ?? '',
+                },
+                m,
+                source: 'recurring',
+                now: n,
+              ),
+            );
+        last[id] = ym;
+        ym = shiftMonth(ym, 1);
+      }
+    }
+    if (due.isEmpty) return [];
+    final out = <Json>[];
+    for (final MapEntry(key: ym, value: l) in due.entries) {
+      final added = <Json>[];
+      await mutateMonth(ym, 'recurring ${l.length}', (d) {
+        added.clear();
+        final ids = d.map((e) => e['id']).toSet();
+        added.addAll(l.where((e) => !ids.contains(e['id'])));
+        d.addAll(added);
+      });
+      out.addAll(added);
+    }
+    await mutateMeta('recurring done', (mm) {
+      for (final r in mm.recurring) {
+        final l = last['${r['id']}'];
+        final old = r['last'] as String?;
+        if (l != null && (old == null || l.compareTo(old) > 0)) r['last'] = l;
+      }
+    });
+    return out;
   }
 
   Future<MonthSummary> summary(String ym) async {

@@ -184,12 +184,14 @@ class _HomePageState extends State<HomePage> {
   Future<void> openSettings() async {
     final r = await Navigator.push<LedgerConfig>(
       context,
-      MaterialPageRoute(builder: (_) => SettingsPage(current: cfg)),
+      MaterialPageRoute(
+        builder: (_) => SettingsPage(current: cfg, ledger: _lg),
+      ),
     );
     if (r != null) {
       use(r);
     } else {
-      setState(() {}); // 언어만 바꿨을 수도 있음
+      load(); // 언어·고정 수입 등이 바뀌었을 수 있음
     }
   }
 
@@ -204,6 +206,14 @@ class _HomePageState extends State<HomePage> {
     if (_lg == null) return;
     setState(() => busy = true);
     try {
+      // 고정 수입·지출: 그날이 된 것 자동 기록
+      final auto = await lg.applyRecurring();
+      if (auto.isNotEmpty && mounted) {
+        setState(() {
+          flashBad = false;
+          flash = '${tr('자동 기록')}: ${auto.map(describe).join('   /   ')}';
+        });
+      }
       final m = await lg.meta();
       final l = await lg.month(ym);
       final prev = await lg.month(shiftMonth(ym, -1));
@@ -1141,7 +1151,10 @@ class _EditDialogState extends State<_EditDialog> {
 // ───────────────────────── 저장 위치 (GitHub 연결) ─────────────────────────
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, this.current, this.onSaved});
+  const SettingsPage({super.key, this.current, this.onSaved, this.ledger});
+
+  /// 고정 수입·지출 편집용 (첫 실행 화면엔 없음)
+  final Ledger? ledger;
 
   /// 지금 설정 (첫 실행이면 null)
   final LedgerConfig? current;
@@ -1427,6 +1440,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
+              if (widget.ledger != null) ...[
+                const SizedBox(height: 32),
+                Text(tr('고정 수입·지출'), style: section),
+                const SizedBox(height: 4),
+                Text(
+                  tr('매달 정해진 날에 자동으로 기록돼요'),
+                  style: TextStyle(color: p.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                RecurringSection(ledger: widget.ledger!),
+              ],
               const SizedBox(height: 32),
               Text('AI', style: section),
               const SizedBox(height: 8),
@@ -1633,6 +1657,297 @@ class _AiSectionState extends State<AiSection> {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────── 고정 수입·지출 ─────────────────────────
+
+class RecurringSection extends StatefulWidget {
+  const RecurringSection({super.key, required this.ledger});
+  final Ledger ledger;
+  @override
+  State<RecurringSection> createState() => _RecurringSectionState();
+}
+
+class _RecurringSectionState extends State<RecurringSection> {
+  Meta? meta;
+  String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final m = await widget.ledger.meta();
+      if (mounted) setState(() => meta = m);
+    } catch (e) {
+      if (mounted) setState(() => err = '$e');
+    }
+  }
+
+  Future<void> _edit([Json? r]) async {
+    final m = meta;
+    if (m == null) return;
+    final res = await showDialog<Json>(
+      context: context,
+      builder: (_) => _RecurringDialog(rule: r, meta: m),
+    );
+    if (res == null) return;
+    try {
+      final nm = await widget.ledger.mutateMeta('recurring edit', (mm) {
+        final i = mm.recurring.indexWhere((x) => x['id'] == res['id']);
+        if (i < 0) {
+          mm.recurring.add(res);
+        } else {
+          mm.recurring[i] = {...mm.recurring[i], ...res};
+        }
+      });
+      setState(() => meta = nm);
+    } catch (e) {
+      setState(() => err = '$e');
+    }
+  }
+
+  Future<void> _delete(Json r) async {
+    try {
+      final nm = await widget.ledger.mutateMeta('recurring delete', (mm) {
+        mm.recurring.removeWhere((x) => x['id'] == r['id']);
+      });
+      setState(() => meta = nm);
+    } catch (e) {
+      setState(() => err = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final m = meta;
+    if (m == null) {
+      return Text(
+        err ?? '…',
+        style: TextStyle(color: err == null ? p.muted : p.bad),
+      );
+    }
+    final list = [...m.recurring]
+      ..sort(
+        (a, b) => ((a['day'] as num?) ?? 0).compareTo((b['day'] as num?) ?? 0),
+      );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(tr('아직 없어요'), style: TextStyle(color: p.muted)),
+          ),
+        for (final r in list)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            decoration: BoxDecoration(
+              border: Border.all(color: p.border),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  tr('매달 {d}일', {'d': r['day']}),
+                  style: TextStyle(color: p.muted),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${r['name']}',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: p.fg,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        (r['category'] as String? ?? '').isEmpty
+                            ? kindName('${r['kind'] ?? 'income'}')
+                            : nameOf(r['category'] as String),
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${r['kind'] == 'income' ? '+' : ''}${money(r['amount'] as num, '${r['currency'] ?? 'KRW'}')}',
+                  style: TextStyle(
+                    color: r['kind'] == 'income' ? p.good : p.fg,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('고치기'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _edit(r),
+                  icon: Icon(Icons.edit_outlined, size: 18, color: p.muted),
+                ),
+                IconButton(
+                  tooltip: tr('삭제'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _delete(r),
+                  icon: Icon(Icons.delete_outline, size: 18, color: p.muted),
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _edit(),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('추가')),
+            ),
+          ],
+        ),
+        if (err != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(err!, style: TextStyle(color: p.bad)),
+          ),
+      ],
+    );
+  }
+}
+
+class _RecurringDialog extends StatefulWidget {
+  const _RecurringDialog({this.rule, required this.meta});
+  final Json? rule;
+  final Meta meta;
+  @override
+  State<_RecurringDialog> createState() => _RecurringDialogState();
+}
+
+class _RecurringDialogState extends State<_RecurringDialog> {
+  late final r = widget.rule ?? {};
+  late final name = TextEditingController(text: '${r['name'] ?? ''}');
+  late final amount = TextEditingController(
+    text: r['amount'] == null ? '' : '${r['amount']}',
+  );
+  late final day = TextEditingController(text: '${r['day'] ?? 25}');
+  late String kind = '${r['kind'] ?? 'income'}';
+  late String currency = '${r['currency'] ?? 'KRW'}';
+  late String category = '${r['category'] ?? ''}';
+  String? err;
+
+  @override
+  void dispose() {
+    for (final c in [name, amount, day]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void save() {
+    final a = int.tryParse(amount.text.replaceAll(',', '').trim());
+    final d = int.tryParse(day.text.trim());
+    if (name.text.trim().isEmpty) return setState(() => err = tr('이름'));
+    if (a == null || a <= 0) return setState(() => err = tr('금액은 0보다 큰 숫자'));
+    if (d == null || d < 1 || d > 31)
+      return setState(() => err = tr('매달 며칠 (1~31)'));
+    Navigator.pop(context, <String, dynamic>{
+      'id': r['id'] ?? DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+      'name': name.text.trim(),
+      'amount': a,
+      'currency': currency,
+      'kind': kind,
+      'category': kind == 'expense' ? category : '',
+      'day': d,
+      'since': r['since'] ?? thisMonth(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('고정 수입·지출')),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<String>(
+              segments: [
+                for (final k in kinds)
+                  ButtonSegment(value: k, label: Text(kindName(k))),
+              ],
+              selected: {kind},
+              onSelectionChanged: (v) => setState(() => kind = v.first),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: name,
+              decoration: InputDecoration(labelText: tr('이름')),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: amount,
+                    decoration: InputDecoration(labelText: tr('금액')),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'KRW', label: Text(tr('원'))),
+                    ButtonSegment(value: 'JPY', label: Text(tr('엔'))),
+                  ],
+                  selected: {currency},
+                  onSelectionChanged: (v) => setState(() => currency = v.first),
+                ),
+              ],
+            ),
+            TextField(
+              controller: day,
+              decoration: InputDecoration(
+                labelText: tr('매달 며칠 (1~31)'),
+                helperText: tr('그날이 없는 달은 그 달 마지막 날'),
+              ),
+            ),
+            if (kind == 'expense') ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in widget.meta.categories)
+                    ChoiceChip(
+                      label: Text(nameOf(c)),
+                      selected: c == category,
+                      onSelected: (_) => setState(() => category = c),
+                    ),
+                ],
+              ),
+            ],
+            if (err != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(err!, style: TextStyle(color: Pal.of(context).bad)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('취소')),
+        ),
+        FilledButton(onPressed: save, child: Text(tr('저장'))),
       ],
     );
   }
