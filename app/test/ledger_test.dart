@@ -214,6 +214,50 @@ void main() {
       expect(nov.firstWhere((e) => e['merchant'] == '월세')['status'], 'ok');
     });
 
+    test('고정: 주말이면 앞당김(금)·미룸(월), 전달로 넘어가도 맞는 달에 저장', () async {
+      await lg.mutateMeta('t', (m) {
+        // 2027-01-24 = 일요일
+        m.recurring.add({
+          'id': 'b',
+          'name': 'B',
+          'amount': 1000,
+          'day': 24,
+          'weekend': 'before',
+          'since': '2027-01',
+        });
+        m.recurring.add({
+          'id': 'a',
+          'name': 'A',
+          'amount': 1000,
+          'day': 24,
+          'weekend': 'after',
+          'since': '2027-01',
+        });
+        // 2026-11-01 = 일요일 → 앞당기면 10/30(금)
+        m.recurring.add({
+          'id': 'c',
+          'name': 'C',
+          'amount': 1000,
+          'day': 1,
+          'weekend': 'before',
+          'since': '2026-11',
+        });
+      });
+      final got = await lg.applyRecurring(now: DateTime(2027, 1, 26));
+      String dateOfName(String n) =>
+          got.firstWhere((e) => e['merchant'] == n)['date'] as String;
+      expect(dateOfName('B'), '2027-01-22');
+      expect(dateOfName('A'), '2027-01-25');
+      final c =
+          got.where((e) => e['merchant'] == 'C').map((e) => e['date']).toList()
+            ..sort();
+      expect(c.first, '2026-10-30');
+      final oct = await lg.month('2026-10');
+      expect(oct.single['id'], startsWith('2026-10_'));
+      // 다시 불러도 중복 없음
+      expect(await lg.applyRecurring(now: DateTime(2027, 1, 26)), isEmpty);
+    });
+
     test('지우기', () async {
       final (items, _) = await lg.addQuick(['다이소 5', '약국 3']);
       expect(await lg.delete([items[0]['id'] as String]), 1);

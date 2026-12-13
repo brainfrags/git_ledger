@@ -118,6 +118,12 @@ const _t = <String, List<String>>{
   ],
   '연결 테스트': ['接続テスト', 'Test connection'],
   '자동 기록': ['自動記録', 'Auto-recorded'],
+  '그날이 주말이면': ['その日が土日なら', 'If that day is a weekend'],
+  '주말→금': ['土日→金', 'Wknd→Fri'],
+  '주말→월': ['土日→月', 'Wknd→Mon'],
+  '그대로': ['そのまま', 'Keep'],
+  '앞당김 (금)': ['前倒し（金）', 'Move earlier (Fri)'],
+  '미룸 (월)': ['後ろ倒し（月）', 'Move later (Mon)'],
   '고정 수입·지출': ['固定収入・支出', 'Fixed income & expenses'],
   '매달 정해진 날에 자동으로 기록돼요': [
     '毎月決まった日に自動で記録されます',
@@ -252,4 +258,11 @@ String weekdayName(int wd) => switch (lang.value) {
   'ja' => '月火水木金土日'[wd - 1],
   'en' => const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][wd - 1],
   _ => '월화수목금토일'[wd - 1],
+};
+
+/// 주말 처리 이름
+String weekendName(String w) => switch (w) {
+  'before' => tr('앞당김 (금)'),
+  'after' => tr('미룸 (월)'),
+  _ => tr('그대로'),
 };

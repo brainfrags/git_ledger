@@ -1,4 +1,4 @@
-고정 수입·지출: 설정에서 매달 며칠/얼마 등록 → 그날 자동 기록 (앱·MCP)
+고정 수입·지출: 주말이면 앞당김(금)/미룸(월) 설정
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

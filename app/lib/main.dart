@@ -1756,9 +1756,22 @@ class _RecurringSectionState extends State<RecurringSection> {
             ),
             child: Row(
               children: [
-                Text(
-                  tr('매달 {d}일', {'d': r['day']}),
-                  style: TextStyle(color: p.muted),
+                SizedBox(
+                  width: 92,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('매달 {d}일', {'d': r['day']}),
+                        style: TextStyle(color: p.muted),
+                      ),
+                      if ((r['weekend'] ?? 'none') != 'none')
+                        Text(
+                          tr(r['weekend'] == 'before' ? '주말→금' : '주말→월'),
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1841,6 +1854,7 @@ class _RecurringDialogState extends State<_RecurringDialog> {
   late String kind = '${r['kind'] ?? 'income'}';
   late String currency = '${r['currency'] ?? 'KRW'}';
   late String category = '${r['category'] ?? ''}';
+  late String weekend = '${r['weekend'] ?? 'none'}';
   String? err;
 
   @override
@@ -1866,6 +1880,7 @@ class _RecurringDialogState extends State<_RecurringDialog> {
       'kind': kind,
       'category': kind == 'expense' ? category : '',
       'day': d,
+      'weekend': weekend,
       'since': r['since'] ?? thisMonth(),
     });
   }
@@ -1918,6 +1933,20 @@ class _RecurringDialogState extends State<_RecurringDialog> {
                 labelText: tr('매달 며칠 (1~31)'),
                 helperText: tr('그날이 없는 달은 그 달 마지막 날'),
               ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              tr('그날이 주말이면'),
+              style: TextStyle(color: Pal.of(context).muted, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: [
+                for (final w in ['none', 'before', 'after'])
+                  ButtonSegment(value: w, label: Text(weekendName(w))),
+              ],
+              selected: {weekend},
+              onSelectionChanged: (v) => setState(() => weekend = v.first),
             ),
             if (kind == 'expense') ...[
               const SizedBox(height: 12),

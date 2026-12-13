@@ -187,6 +187,7 @@ class Meta {
 
   /// 고정 수입·지출: 매달 day 일에 자동 기록
   ///   {"id","name","amount","currency","kind","category","day",
+  ///    "weekend": 'none' | 'before'(금요일로 앞당김) | 'after'(월요일로 미룸),
   ///    "since": 'YYYY-MM' 등록한 달, "last": 'YYYY-MM' 마지막으로 기록한 달}
   final List<Json> recurring;
 
@@ -759,14 +760,24 @@ class Ledger {
             mo = int.parse(ym.substring(5));
         final lastDay = DateTime(y, mo + 1, 0).day;
         final day = ((r['day'] as num?)?.round() ?? 1).clamp(1, lastDay);
-        final date = '$ym-${day.toString().padLeft(2, '0')}';
+        var dt = DateTime(y, mo, day);
+        // 주말이면 앞당김(금요일) / 미룸(월요일)
+        final wd = dt.weekday; // 6 = 토, 7 = 일
+        if (wd >= 6 && r['weekend'] == 'before') {
+          dt = dt.subtract(Duration(days: wd - 5));
+        } else if (wd >= 6 && r['weekend'] == 'after') {
+          dt = dt.add(Duration(days: 8 - wd));
+        }
+        final date = dateOf(dt);
         if (date.compareTo(today) > 0) break; // 아직 그날이 안 옴
+        // id 앞부분 = 실제로 저장되는 달 (앞당겨서 전달로 넘어가도 맞게)
+        final fileYm = monthOfDate(date);
         due
-            .putIfAbsent(ym, () => [])
+            .putIfAbsent(fileYm, () => [])
             .add(
               normalize(
                 {
-                  'id': '${ym}_r$id',
+                  'id': fileYm == ym ? '${ym}_r$id' : '${fileYm}_r$id-$ym',
                   'date': date,
                   'amount': r['amount'],
                   'currency': r['currency'] ?? 'KRW',
