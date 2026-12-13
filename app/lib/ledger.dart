@@ -317,6 +317,7 @@ Json normalize(Json raw, Meta meta, {String source = 'app', DateTime? now}) {
   var cat = ((e['category'] ?? '') as String).trim();
   if (cat.isEmpty && e['kind'] == 'expense') {
     cat = meta.guess(e['merchant'] as String) ?? '';
+    if (cat.isNotEmpty) e.remove('ask'); // 아는 가게면 물어볼 필요 없음
   }
   e['category'] = cat;
   e['source'] ??= source;

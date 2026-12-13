@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'ai.dart';
 import 'gh_backend.dart';
 import 'i18n.dart';
 import 'ledger.dart';
@@ -144,6 +145,7 @@ class _HomePageState extends State<HomePage> {
   bool busy = false;
   String? error;
   String? flash; // 방금 넣은 것 한 줄 안내
+  bool flashBad = false;
 
   final input = TextEditingController();
   final inputFocus = FocusNode();
@@ -155,6 +157,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> init() async {
+    await AiConfig.load();
     if (widget.ledger != null) {
       cfg = LedgerConfig(local: '(테스트)');
       _lg = widget.ledger;
@@ -240,21 +243,96 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> submitQuick() async {
-    final lines = input.text
+    final text = input.text;
+    final lines = text
         .split(RegExp(r'[\n;]'))
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
     if (lines.isEmpty) return;
+    final ai = AiConfig.current;
+    String? aiErr;
     await act(() async {
-      final (added, bad) = await lg.addQuick(lines);
+      var added = <Json>[];
+      var bad = <String>[];
+      if (ai.ready && ai.readPaste && looksLikePaste(text)) {
+        // 카드 문자·명세서 → AI 가 여러 건으로 읽음
+        setState(() => flash = tr('AI가 읽는 중…'));
+        try {
+          added = await lg.add(
+            await extractEntries(text, meta, uiLang: lang.value),
+            source: 'ai',
+          );
+        } on AiError catch (e) {
+          aiErr = '$e';
+          return; // 입력은 그대로 둠 (다시 시도할 수 있게)
+        }
+      } else {
+        (added, bad) = await lg.addQuick(lines);
+        if (bad.isNotEmpty && ai.ready) {
+          // 규칙으로 못 읽은 줄은 AI 에게
+          setState(() => flash = tr('AI가 읽는 중…'));
+          try {
+            final more = await extractEntries(
+              bad.join('\n'),
+              meta,
+              uiLang: lang.value,
+            );
+            if (more.isNotEmpty) {
+              added = [...added, ...await lg.add(more, source: 'ai')];
+              bad = [];
+            }
+          } on AiError catch (e) {
+            aiErr = '$e';
+          }
+        }
+      }
       input.clear();
+      // 카테고리를 모르는 건 AI 가 분류 (애매하면 버튼 질문으로)
+      final unknown = added
+          .where(
+            (e) =>
+                e['status'] == 'pending' &&
+                e['ask'] == null &&
+                e['kind'] == 'expense',
+          )
+          .toList();
+      if (ai.ready && ai.autoCategory && unknown.isNotEmpty) {
+        setState(() => flash = tr('AI가 분류하는 중…'));
+        try {
+          final r = await classifyEntries(unknown, meta, uiLang: lang.value);
+          final patches = <Json>[];
+          for (final e in unknown) {
+            final x = r[e['id']];
+            if (x == null) continue;
+            final cat = (x['category'] as String? ?? '').trim();
+            if (x['kind'] == 'transfer') {
+              patches.add({'id': e['id'], 'kind': 'transfer', 'status': 'ok'});
+            } else if (cat.isNotEmpty && meta.categories.contains(cat)) {
+              patches.add({'id': e['id'], 'category': cat});
+            } else if (x['ask'] is Map) {
+              patches.add({'id': e['id'], 'ask': x['ask']});
+            }
+          }
+          if (patches.isNotEmpty) {
+            final (upd, _) = await lg.update(patches);
+            final byId = {for (final u in upd) u['id']: u};
+            added = [for (final e in added) byId[e['id']] ?? e];
+          }
+        } on AiError catch (e) {
+          aiErr = '$e';
+        }
+      }
       setState(() {
         flash = [
           ...added.map(describe),
           if (bad.isNotEmpty) tr('금액을 못 찾음: {x}', {'x': bad.join(', ')}),
         ].join('   /   ');
       });
+    });
+    setState(() {
+      flashBad = aiErr != null;
+      if (aiErr != null) flash = aiErr;
     });
     inputFocus.requestFocus();
   }
@@ -362,7 +440,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             _quickInput(p),
-            _footer(p),
           ],
         ),
       ),
@@ -455,7 +532,7 @@ class _HomePageState extends State<HomePage> {
                 ),
             style: TextStyle(
               fontSize: 13,
-              color: flash != null ? p.good : p.muted,
+              color: flash == null ? p.muted : (flashBad ? p.bad : p.good),
               fontWeight: flash != null ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
@@ -908,22 +985,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-
-  Widget _footer(Pal p) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    decoration: BoxDecoration(
-      color: p.subtle,
-      border: Border(top: BorderSide(color: p.border)),
-    ),
-    child: Text(
-      '${cfg == null
-          ? ''
-          : cfg!.isGitHub
-          ? tr('저장: GitHub {x}', {'x': cfg!.repo})
-          : tr('저장: 이 PC ({x})', {'x': cfg!.local})}  ·  ${tr('엔화 환율 1엔 = {x}원', {'x': meta.jpyRate})}',
-      style: TextStyle(color: p.muted, fontSize: 12),
-    ),
-  );
 }
 
 // ───────────────────────── 고치기 창 ─────────────────────────
@@ -1366,10 +1427,213 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
+              const SizedBox(height: 32),
+              Text('AI', style: section),
+              const SizedBox(height: 8),
+              const AiSection(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+// ───────────────────────── AI 설정 (Git ToDo 와 같은 방식) ─────────────────────────
+
+class AiSection extends StatefulWidget {
+  const AiSection({super.key});
+  @override
+  State<AiSection> createState() => _AiSectionState();
+}
+
+class _AiSectionState extends State<AiSection> {
+  final ai = AiConfig.fromJson(AiConfig.current.toJson());
+  late final keyCtl = TextEditingController(text: ai.key);
+  bool showKey = false;
+  bool loadingModels = false;
+  String? status;
+  bool ok = false;
+
+  @override
+  void dispose() {
+    keyCtl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    ai.key = keyCtl.text.trim();
+    await ai.save();
+  }
+
+  Future<void> _loadModels() async {
+    ai.key = keyCtl.text.trim();
+    setState(() => loadingModels = true);
+    try {
+      ai.models[ai.provider] = await listModels(ai);
+      await _save();
+      setState(() => status = null);
+    } catch (e) {
+      setState(() {
+        ok = false;
+        status = '$e';
+      });
+    } finally {
+      if (mounted) setState(() => loadingModels = false);
+    }
+  }
+
+  Future<void> _test() async {
+    await _save();
+    setState(() {
+      ok = false;
+      status = tr('확인 중…');
+    });
+    try {
+      final r = await askLlm(
+        '1+1=? Answer with the number only.',
+        cfg: ai,
+        maxTokens: 20,
+      );
+      setState(() {
+        ok = true;
+        status = tr('✓ 연결됨 ({x})', {'x': '${ai.modelOrDefault} → ${r.trim()}'});
+      });
+    } catch (e) {
+      setState(() => status = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final models = ai.models[ai.provider];
+    final label = TextStyle(fontSize: 13, color: p.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(tr('서비스'), style: label),
+            const SizedBox(width: 12),
+            DropdownButton<String>(
+              value: ai.provider,
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (final e in AiConfig.providers.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() {
+                  ai.provider = v;
+                  ai.model = '';
+                  status = null;
+                });
+              },
+            ),
+          ],
+        ),
+        TextField(
+          controller: keyCtl,
+          obscureText: !showKey,
+          decoration: InputDecoration(
+            labelText: tr('API 키'),
+            helperText: tr('이 기기에만 저장돼요 (GitHub에 안 올라감)'),
+            suffixIcon: IconButton(
+              tooltip: showKey ? tr('가리기') : tr('보기'),
+              onPressed: () => setState(() => showKey = !showKey),
+              icon: Icon(
+                showKey
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 18,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Text(tr('모델'), style: label),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                isDense: true,
+                value: ai.model,
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(
+                    value: '',
+                    child: Text(
+                      tr('기본 ({x})', {
+                        'x': AiConfig.defaultModels[ai.provider],
+                      }),
+                    ),
+                  ),
+                  if (ai.model.isNotEmpty &&
+                      !(models ?? const []).contains(ai.model))
+                    DropdownMenuItem(value: ai.model, child: Text(ai.model)),
+                  for (final m in models ?? const <String>[])
+                    DropdownMenuItem(value: m, child: Text(m)),
+                ],
+                onChanged: (v) {
+                  setState(() => ai.model = v ?? '');
+                  _save();
+                },
+              ),
+            ),
+            IconButton(
+              tooltip: tr('모델 목록 업데이트'),
+              onPressed: loadingModels ? null : _loadModels,
+              icon: loadingModels
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 18),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: ai.autoCategory,
+          title: Text(tr('모르는 가게는 AI가 분류 (애매하면 버튼으로 질문)')),
+          onChanged: (v) {
+            setState(() => ai.autoCategory = v);
+            _save();
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: ai.readPaste,
+          title: Text(tr('카드 문자·명세서를 붙여넣으면 AI가 읽어서 기록')),
+          onChanged: (v) {
+            setState(() => ai.readPaste = v);
+            _save();
+          },
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            FilledButton(onPressed: _test, child: Text(tr('저장하고 테스트'))),
+          ],
+        ),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: SelectableText(
+              status!,
+              style: TextStyle(
+                color: ok ? p.good : (status == tr('확인 중…') ? p.muted : p.bad),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

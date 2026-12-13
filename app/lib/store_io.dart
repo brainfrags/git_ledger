@@ -96,3 +96,18 @@ Future<String?> loadLang() async {
 
 Future<void> saveLang(String l) async =>
     _langFile.writeAsStringSync(jsonEncode({'lang': l}));
+
+File get _aiFile => File('$homeDir$_sep.git_ledger_ai.json');
+
+/// AI 설정 (키 포함, 이 PC 에만). 없으면 Git ToDo 의 AI 설정을 가져옴
+Future<Object?> loadAiJson() async {
+  for (final f in [_aiFile, File('$homeDir$_sep.git_todo_ai.json')]) {
+    try {
+      if (f.existsSync()) return jsonDecode(f.readAsStringSync());
+    } catch (_) {}
+  }
+  return null;
+}
+
+Future<void> saveAiJson(Map<String, dynamic> j) async =>
+    _aiFile.writeAsStringSync(jsonEncode(j));

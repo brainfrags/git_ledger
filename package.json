@@ -10,6 +10,7 @@
     "smoke:mcp": "node tools/smoke_mcp.js",
     "build:web": "node tools/clean_out.js web && cd app && C:\\Flutter\\flutter\\bin\\flutter.bat build web --release --no-tree-shake-icons --no-wasm-dry-run --base-href /git_ledger/",
     "deploy:web": "npm run build:web && node tools/deploy_web.js",
-    "git:push": "git add -A && git commit -q -F tools/commit_msg.txt && git push"
+    "git:push": "git add -A && git commit -q -F tools/commit_msg.txt && git push",
+    "smoke:ai": "cd mcp && C:\\Flutter\\flutter\\bin\\cache\\dart-sdk\\bin\\dart.exe run bin\\ai_smoke.dart"
   }
 }

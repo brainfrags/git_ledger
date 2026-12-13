@@ -117,6 +117,29 @@ const _t = <String, List<String>>{
     'Saved only on this PC: {x}\nNot visible on your phone.',
   ],
   '연결 테스트': ['接続テスト', 'Test connection'],
+  'AI가 읽는 중…': ['AIが読み取り中…', 'AI is reading…'],
+  'AI가 분류하는 중…': ['AIが分類中…', 'AI is categorizing…'],
+  '서비스': ['サービス', 'Service'],
+  'API 키': ['APIキー', 'API key'],
+  '이 기기에만 저장돼요 (GitHub에 안 올라감)': [
+    'この端末にだけ保存されます（GitHubには上がりません）',
+    'Saved only on this device (never uploaded to GitHub)',
+  ],
+  '가리기': ['隠す', 'Hide'],
+  '보기': ['表示', 'Show'],
+  '모델': ['モデル', 'Model'],
+  '기본 ({x})': ['デフォルト ({x})', 'Default ({x})'],
+  '모델 목록 업데이트': ['モデル一覧を更新', 'Update model list'],
+  '모르는 가게는 AI가 분류 (애매하면 버튼으로 질문)': [
+    '知らないお店はAIが分類（あいまいならボタンで質問）',
+    'AI categorizes unknown shops (asks with buttons if unsure)',
+  ],
+  '카드 문자·명세서를 붙여넣으면 AI가 읽어서 기록': [
+    'カードの通知・明細を貼り付けるとAIが読み取って記録',
+    'Paste card messages or statements and AI records them',
+  ],
+  '저장하고 테스트': ['保存してテスト', 'Save & test'],
+  '확인 중…': ['確認中…', 'Checking…'],
 };
 
 /// 기본 카테고리·종류 이름 (저장은 한국어 그대로, 화면만 바꿈)

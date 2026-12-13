@@ -1,4 +1,4 @@
-화면 언어: 일본어 기본 + 설정에서 日本語/English/한국어, 일본어 한 줄 입력 지원
+AI 연결(Claude/OpenAI/Gemini 키·모델) + AI 분류·문자/명세서 읽기, 하단 저장 위치 줄 제거
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

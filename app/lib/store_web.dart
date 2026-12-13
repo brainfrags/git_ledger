@@ -33,3 +33,12 @@ Future<String?> loadLang() async =>
 
 Future<void> saveLang(String l) async =>
     web.window.localStorage.setItem('git_ledger_lang', l);
+
+/// AI 설정 (키 포함, 이 브라우저에만)
+Future<Object?> loadAiJson() async {
+  final s = web.window.localStorage.getItem('git_ledger_ai');
+  return s == null ? null : jsonDecode(s);
+}
+
+Future<void> saveAiJson(Map<String, dynamic> j) async =>
+    web.window.localStorage.setItem('git_ledger_ai', jsonEncode(j));

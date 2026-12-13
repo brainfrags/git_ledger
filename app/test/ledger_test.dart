@@ -159,6 +159,19 @@ void main() {
       tmp2.deleteSync(recursive: true);
     });
 
+    test('AI 가 물어봐도 아는 가게면 질문 없이 분류', () async {
+      final items = await lg.add([
+        {
+          'amount': 3500,
+          'merchant': 'GS25 역삼점',
+          'ask': {'q': '?', 'options': ['식비', '기타']},
+        },
+      ]);
+      expect(items[0]['category'], '식비');
+      expect(items[0]['status'], 'ok');
+      expect(items[0].containsKey('ask'), false);
+    });
+
     test('지우기', () async {
       final (items, _) = await lg.addQuick(['다이소 5', '약국 3']);
       expect(await lg.delete([items[0]['id'] as String]), 1);
