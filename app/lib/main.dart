@@ -3,10 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'gh_backend.dart';
+import 'i18n.dart';
 import 'ledger.dart';
 import 'store.dart';
 
-void main() => runApp(const App());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final l = await loadLang();
+  if (l != null && langs.contains(l)) lang.value = l;
+  runApp(const App());
+}
 
 // ───────────────────────── 색 (GitHub 톤, git_todo 와 같은 계열) ─────────────────────────
 
@@ -78,7 +84,7 @@ Color catColor(Meta m, String c) {
   return i < 0 ? const Color(0xFF818B98) : catColors[i % catColors.length];
 }
 
-ThemeData buildTheme(Pal p, Brightness b) => ThemeData(
+ThemeData buildTheme(Pal p, Brightness b, [String l = 'ja']) => ThemeData(
   useMaterial3: true,
   brightness: b,
   colorScheme: ColorScheme.fromSeed(
@@ -88,22 +94,28 @@ ThemeData buildTheme(Pal p, Brightness b) => ThemeData(
   ),
   scaffoldBackgroundColor: p.canvas,
   fontFamily: 'Pretendard',
-  fontFamilyFallback: const ['Malgun Gothic', 'Yu Gothic UI', 'Segoe UI'],
+  // 한자는 언어에 맞는 글꼴로 (일본어 = 일본식 자형)
+  fontFamilyFallback: l == 'ja'
+      ? const ['Yu Gothic UI', 'Meiryo', 'Malgun Gothic', 'Segoe UI']
+      : const ['Malgun Gothic', 'Yu Gothic UI', 'Segoe UI'],
   dividerColor: p.border,
 );
 
 class App extends StatelessWidget {
   const App({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Git Ledger',
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(Pal.light, Brightness.light),
-    darkTheme: buildTheme(Pal.dark, Brightness.dark),
-    locale: const Locale('ko'),
-    supportedLocales: const [Locale('ko'), Locale('ja'), Locale('en')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: const HomePage(),
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: lang,
+    builder: (_, l, _) => MaterialApp(
+      title: 'Git Ledger',
+      locale: Locale(l),
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Pal.light, Brightness.light, l),
+      darkTheme: buildTheme(Pal.dark, Brightness.dark, l),
+      supportedLocales: const [Locale('ja'), Locale('en'), Locale('ko')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: const HomePage(),
+    ),
   );
 }
 
@@ -171,7 +183,11 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(builder: (_) => SettingsPage(current: cfg)),
     );
-    if (r != null) use(r);
+    if (r != null) {
+      use(r);
+    } else {
+      setState(() {}); // 언어만 바꿨을 수도 있음
+    }
   }
 
   @override
@@ -213,14 +229,14 @@ class _HomePageState extends State<HomePage> {
 
   String describe(Json e) {
     final cat = (e['category'] as String? ?? '');
-    final money = e['currency'] == 'JPY'
-        ? fmtMoney(e['amount'] as num, 'JPY')
-        : fmtMoney(e['amount'] as num);
+    final money = money_(e);
     final day = e['date'] == dateOf(DateTime.now())
         ? ''
         : ' (${(e['date'] as String).substring(5).replaceAll('-', '/')})';
-    final k = e['kind'] == 'expense' ? '' : ' [${kindLabel[e['kind']]}]';
-    return '${e['merchant']} $money$day$k · ${cat.isEmpty ? '확인 필요' : cat}';
+    final k = e['kind'] == 'expense'
+        ? ''
+        : ' [${kindName(e['kind'] as String)}]';
+    return '${e['merchant']} $money$day$k · ${cat.isEmpty ? tr('확인 필요') : nameOf(cat)}';
   }
 
   Future<void> submitQuick() async {
@@ -236,7 +252,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         flash = [
           ...added.map(describe),
-          if (bad.isNotEmpty) '금액을 못 찾음: ${bad.join(', ')}',
+          if (bad.isNotEmpty) tr('금액을 못 찾음: {x}', {'x': bad.join(', ')}),
         ].join('   /   ');
       });
     });
@@ -272,11 +288,9 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            '삭제함: ${e['merchant']} ${fmtMoney(e['amount'] as num, e['currency'] as String? ?? 'KRW')}',
-          ),
+          content: Text(tr('삭제함: {x}', {'x': '${e['merchant']} ${money_(e)}'})),
           action: SnackBarAction(
-            label: '되돌리기',
+            label: tr('되돌리기'),
             onPressed: () => act(() async => lg.add([e])),
           ),
         ),
@@ -293,6 +307,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
+    Localizations.localeOf(context); // 언어가 바뀌면 다시 그림
     if (needSetup) return SettingsPage(onSaved: use);
     return Scaffold(
       body: SafeArea(
@@ -376,7 +391,7 @@ class _HomePageState extends State<HomePage> {
         ],
         const Spacer(),
         IconButton(
-          tooltip: '지난달',
+          tooltip: tr('지난달'),
           onPressed: () {
             ym = shiftMonth(ym, -1);
             load();
@@ -384,7 +399,7 @@ class _HomePageState extends State<HomePage> {
           icon: const Icon(Icons.chevron_left),
         ),
         Text(
-          '${ym.substring(0, 4)}년 ${int.parse(ym.substring(5))}월',
+          monthTitle(ym),
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
@@ -392,7 +407,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         IconButton(
-          tooltip: '다음 달',
+          tooltip: tr('다음 달'),
           onPressed: () {
             ym = shiftMonth(ym, 1);
             load();
@@ -405,15 +420,15 @@ class _HomePageState extends State<HomePage> {
               ym = thisMonth();
               load();
             },
-            child: const Text('이번 달'),
+            child: Text(tr('이번 달')),
           ),
         IconButton(
-          tooltip: '새로고침',
+          tooltip: tr('새로고침'),
           onPressed: busy ? null : load,
           icon: const Icon(Icons.refresh),
         ),
         IconButton(
-          tooltip: '저장 위치 (GitHub 연결)',
+          tooltip: tr('설정'),
           onPressed: openSettings,
           icon: const Icon(Icons.settings_outlined),
         ),
@@ -434,7 +449,10 @@ class _HomePageState extends State<HomePage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
           child: Text(
-            flash ?? '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건',
+            flash ??
+                tr(
+                  '숫자만 쓰면 천 원 단위 (3 = 3,000원) · 만/원/엔 단위 OK · 앞에 어제/12/3 = 날짜 · + 수입 · > 이동(충전·인출) · ; 로 여러 건',
+                ),
             style: TextStyle(
               fontSize: 13,
               color: flash != null ? p.good : p.muted,
@@ -448,11 +466,11 @@ class _HomePageState extends State<HomePage> {
           autofocus: true,
           style: const TextStyle(fontSize: 18),
           decoration: InputDecoration(
-            hintText: '붕3   어제 다이소 12   편의점 680엔   +월급 350만   >트래블월렛 50만',
+            hintText: tr('붕3   어제 다이소 12   편의점 680엔   +월급 350만   >트래블월렛 50만'),
             hintStyle: TextStyle(color: p.muted, fontSize: 15),
             prefixIcon: const Icon(Icons.edit_note),
             suffixIcon: IconButton(
-              tooltip: '기록 (Enter)',
+              tooltip: tr('기록 (Enter)'),
               onPressed: submitQuick,
               icon: const Icon(Icons.keyboard_return),
             ),
@@ -480,7 +498,7 @@ class _HomePageState extends State<HomePage> {
       border: Border.all(color: p.bad),
       borderRadius: BorderRadius.circular(8),
     ),
-    child: Text('오류: $error', style: TextStyle(color: p.bad)),
+    child: Text(tr('오류: {x}', {'x': error}), style: TextStyle(color: p.bad)),
   );
 
   Widget _sectionTitle(Pal p, String t, {Widget? trailing}) => Padding(
@@ -507,7 +525,7 @@ class _HomePageState extends State<HomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle(p, '확인 필요 ${pend.length}건 — 버튼 1번이면 끝'),
+        _sectionTitle(p, tr('확인 필요 {n}건 — 버튼 1번이면 끝', {'n': pend.length})),
         for (final e in pend) _pendingCard(p, e),
         const SizedBox(height: 20),
       ],
@@ -516,7 +534,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _pendingCard(Pal p, Json e) {
     final ask = e['ask'] is Map ? (e['ask'] as Map) : null;
-    final q = (ask?['q'] as String?) ?? '어떤 지출이에요?';
+    final q = (ask?['q'] as String?) ?? tr('어떤 지출이에요?');
     final opts = ask?['options'] is List
         ? (ask!['options'] as List).map((x) => '$x').toList()
         : meta.quickOptions(7);
@@ -564,7 +582,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               IconButton(
-                tooltip: '고치기',
+                tooltip: tr('고치기'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => editEntry(e),
                 icon: Icon(Icons.edit_outlined, size: 18, color: p.muted),
@@ -591,12 +609,15 @@ class _HomePageState extends State<HomePage> {
                     visualDensity: VisualDensity.compact,
                   ),
                   onPressed: () => answer(e, o),
-                  child: Text(o),
+                  child: Text(nameOf(o)),
                 ),
               if (ask == null)
                 TextButton(
                   onPressed: () => answer(e, '이동'),
-                  child: Text('지출 아님 (이동)', style: TextStyle(color: p.muted)),
+                  child: Text(
+                    tr('지출 아님 (이동)'),
+                    style: TextStyle(color: p.muted),
+                  ),
                 ),
             ],
           ),
@@ -608,10 +629,13 @@ class _HomePageState extends State<HomePage> {
   String _money(Json e) {
     final a = e['amount'] as num;
     if (e['currency'] == 'JPY') {
-      return '${fmtMoney(a, 'JPY')} (≈${fmtMoney(krwOf(e, meta.jpyRate))})';
+      return '${money(a, 'JPY')} (≈${money(krwOf(e, meta.jpyRate))})';
     }
-    return fmtMoney(a);
+    return money(a);
   }
+
+  String money_(Json e) =>
+      money(e['amount'] as num, e['currency'] as String? ?? 'KRW');
 
   Widget _listSection(Pal p) {
     final byDate = <String, List<Json>>{};
@@ -621,12 +645,12 @@ class _HomePageState extends State<HomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle(p, '전체 내역 ${items.length}건'),
+        _sectionTitle(p, tr('전체 내역 {n}건', {'n': items.length})),
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text(
-              '아직 기록이 없어요. 위에 "붕3" 처럼 쳐 보세요.',
+              tr('아직 기록이 없어요. 아래 입력창에 "붕3" 처럼 쳐 보세요.'),
               style: TextStyle(color: p.muted),
             ),
           ),
@@ -648,7 +672,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const Spacer(),
                 Text(
-                  fmtMoney(
+                  money(
                     l
                         .where((e) => e['kind'] == 'expense')
                         .fold<int>(0, (a, e) => a + krwOf(e, meta.jpyRate)),
@@ -680,12 +704,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   String _dayLabel(String d) {
-    const wd = ['월', '화', '수', '목', '금', '토', '일'];
     final t = DateTime.parse(d);
     final today = dateOf(DateTime.now());
     final yest = dateOf(DateTime.now().subtract(const Duration(days: 1)));
-    final tag = d == today ? '  오늘' : (d == yest ? '  어제' : '');
-    return '${t.month}/${t.day} (${wd[t.weekday - 1]})$tag';
+    final tag = d == today
+        ? '  ${tr('오늘')}'
+        : (d == yest ? '  ${tr('어제')}' : '');
+    return '${t.month}/${t.day} (${weekdayName(t.weekday)})$tag';
   }
 
   Widget _row(Pal p, Json e, bool topLine) {
@@ -728,11 +753,11 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(width: 8),
                   if (kind != 'expense')
-                    _chip(kindLabel[kind]!, kind == 'income' ? p.good : p.muted)
+                    _chip(kindName(kind), kind == 'income' ? p.good : p.muted)
                   else if (pending)
-                    _chip('확인 필요', p.warn)
+                    _chip(tr('확인 필요'), p.warn)
                   else if (cat.isNotEmpty)
-                    _chip(cat, catColor(meta, cat)),
+                    _chip(nameOf(cat), catColor(meta, cat)),
                   if (memo.isNotEmpty)
                     Flexible(
                       child: Padding(
@@ -792,13 +817,10 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${int.parse(s.month.substring(5))}월 지출',
-            style: TextStyle(color: p.muted),
-          ),
+          Text(monthSpend(s.month), style: TextStyle(color: p.muted)),
           const SizedBox(height: 2),
           Text(
-            fmtMoney(s.expense),
+            money(s.expense),
             style: TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w700,
@@ -808,8 +830,10 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 2),
           Text(
             s.prevExpense == 0
-                ? '지난달 기록 없음'
-                : '지난달보다 ${fmtMoney(diff.abs())} ${diff >= 0 ? '더 씀' : '덜 씀'}',
+                ? tr('지난달 기록 없음')
+                : tr(diff >= 0 ? '지난달보다 {x} 더 씀' : '지난달보다 {x} 덜 씀', {
+                    'x': money(diff.abs()),
+                  }),
             style: TextStyle(
               color: s.prevExpense == 0 ? p.muted : (diff > 0 ? p.bad : p.good),
               fontWeight: FontWeight.w600,
@@ -817,19 +841,22 @@ class _HomePageState extends State<HomePage> {
           ),
           if (s.income > 0) ...[
             const SizedBox(height: 4),
-            Text('수입 ${fmtMoney(s.income)}', style: TextStyle(color: p.good)),
+            Text(
+              tr('수입 {x}', {'x': money(s.income)}),
+              style: TextStyle(color: p.good),
+            ),
           ],
           if (s.pending > 0) ...[
             const SizedBox(height: 4),
             Text(
-              '확인 필요 ${s.pending}건',
+              tr('확인 필요 {n}건', {'n': s.pending}),
               style: TextStyle(color: p.warn, fontWeight: FontWeight.w600),
             ),
           ],
           const SizedBox(height: 16),
           Divider(height: 1, color: p.border),
           const SizedBox(height: 12),
-          Text('카테고리별', style: TextStyle(color: p.muted)),
+          Text(tr('카테고리별'), style: TextStyle(color: p.muted)),
           const SizedBox(height: 8),
           if (s.byCategory.isEmpty) Text('—', style: TextStyle(color: p.muted)),
           for (final (c, v) in s.byCategory)
@@ -841,7 +868,7 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     children: [
                       Text(
-                        c,
+                        nameOf(c),
                         style: TextStyle(
                           color: p.fg,
                           fontWeight: FontWeight.w500,
@@ -856,7 +883,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const Spacer(),
                       Text(
-                        fmtMoney(v),
+                        money(v),
                         style: TextStyle(
                           color: p.fg,
                           fontWeight: FontWeight.w600,
@@ -892,8 +919,8 @@ class _HomePageState extends State<HomePage> {
       '${cfg == null
           ? ''
           : cfg!.isGitHub
-          ? '저장: GitHub ${cfg!.repo}'
-          : '저장: 이 PC (${cfg!.local})'}  ·  엔화 환율 1엔 = ${meta.jpyRate}원',
+          ? tr('저장: GitHub {x}', {'x': cfg!.repo})
+          : tr('저장: 이 PC ({x})', {'x': cfg!.local})}  ·  ${tr('엔화 환율 1엔 = {x}원', {'x': meta.jpyRate})}',
       style: TextStyle(color: p.muted, fontSize: 12),
     ),
   );
@@ -938,9 +965,9 @@ class _EditDialogState extends State<_EditDialog> {
 
   void save() {
     final a = int.tryParse(amount.text.replaceAll(',', '').trim());
-    if (a == null || a <= 0) return setState(() => err = '금액은 0보다 큰 숫자');
+    if (a == null || a <= 0) return setState(() => err = tr('금액은 0보다 큰 숫자'));
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date.text.trim())) {
-      return setState(() => err = '날짜는 YYYY-MM-DD');
+      return setState(() => err = tr('날짜는 YYYY-MM-DD'));
     }
     final patch = <String, dynamic>{};
     void put(String k, Object v) {
@@ -964,7 +991,7 @@ class _EditDialogState extends State<_EditDialog> {
     final cats = [...widget.meta.categories];
     if (category.isNotEmpty && !cats.contains(category)) cats.add(category);
     return AlertDialog(
-      title: const Text('고치기'),
+      title: Text(tr('고치기')),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -974,7 +1001,7 @@ class _EditDialogState extends State<_EditDialog> {
             SegmentedButton<String>(
               segments: [
                 for (final k in kinds)
-                  ButtonSegment(value: k, label: Text(kindLabel[k]!)),
+                  ButtonSegment(value: k, label: Text(kindName(k))),
               ],
               selected: {kind},
               onSelectionChanged: (s) => setState(() => kind = s.first),
@@ -982,21 +1009,21 @@ class _EditDialogState extends State<_EditDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: merchant,
-              decoration: const InputDecoration(labelText: '가게 / 내용'),
+              decoration: InputDecoration(labelText: tr('가게 / 내용')),
             ),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: amount,
-                    decoration: const InputDecoration(labelText: '금액'),
+                    decoration: InputDecoration(labelText: tr('금액')),
                   ),
                 ),
                 const SizedBox(width: 12),
                 SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'KRW', label: Text('원')),
-                    ButtonSegment(value: 'JPY', label: Text('엔')),
+                  segments: [
+                    ButtonSegment(value: 'KRW', label: Text(tr('원'))),
+                    ButtonSegment(value: 'JPY', label: Text(tr('엔'))),
                   ],
                   selected: {currency},
                   onSelectionChanged: (s) => setState(() => currency = s.first),
@@ -1005,11 +1032,11 @@ class _EditDialogState extends State<_EditDialog> {
             ),
             TextField(
               controller: date,
-              decoration: const InputDecoration(labelText: '날짜 (YYYY-MM-DD)'),
+              decoration: InputDecoration(labelText: tr('날짜 (YYYY-MM-DD)')),
             ),
             TextField(
               controller: memo,
-              decoration: const InputDecoration(labelText: '메모'),
+              decoration: InputDecoration(labelText: tr('메모')),
             ),
             if (kind == 'expense') ...[
               const SizedBox(height: 12),
@@ -1019,7 +1046,7 @@ class _EditDialogState extends State<_EditDialog> {
                 children: [
                   for (final c in cats)
                     ChoiceChip(
-                      label: Text(c),
+                      label: Text(nameOf(c)),
                       selected: c == category,
                       onSelected: (_) => setState(() => category = c),
                     ),
@@ -1038,13 +1065,13 @@ class _EditDialogState extends State<_EditDialog> {
         TextButton(
           onPressed: () =>
               Navigator.pop(context, _EditResult({}, delete: true)),
-          child: Text('삭제', style: TextStyle(color: Pal.of(context).bad)),
+          child: Text(tr('삭제'), style: TextStyle(color: Pal.of(context).bad)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('취소'),
+          child: Text(tr('취소')),
         ),
-        FilledButton(onPressed: save, child: const Text('저장')),
+        FilledButton(onPressed: save, child: Text(tr('저장'))),
       ],
     );
   }
@@ -1125,19 +1152,19 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!c.isValid) {
       setState(() {
         ok = false;
-        status = '저장소 이름(owner/name)과 토큰을 넣어 주세요';
+        status = tr('저장소 이름(owner/name)과 토큰을 넣어 주세요');
       });
       return false;
     }
     setState(() {
       busy = true;
-      status = '연결 확인 중…';
+      status = tr('연결 확인 중…');
     });
     try {
       await GhBackend(c).read('${c.dir}/meta.json');
       setState(() {
         ok = true;
-        status = '✓ 연결됨 (${c.repo})';
+        status = tr('✓ 연결됨 ({x})', {'x': c.repo});
       });
       return true;
     } catch (e) {
@@ -1157,12 +1184,12 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => busy = true);
     try {
       if (useGh && migrate && localCount > 0) {
-        setState(() => status = '이 PC 기록을 GitHub로 옮기는 중…');
+        setState(() => status = tr('이 PC 기록을 GitHub로 옮기는 중…'));
         final n = await Ledger(
           GhBackend(c),
           dir: c.dir,
         ).importData(await readLocalFiles(cur!));
-        setState(() => status = '✓ $n건 옮김');
+        setState(() => status = tr('✓ {n}건 옮김', {'n': n}));
       }
       await saveConfig(c);
       if (!mounted) return;
@@ -1185,9 +1212,14 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     TextStyle step = TextStyle(color: p.fg, height: 1.6);
+    final section = TextStyle(
+      color: p.fg,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+    );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('저장 위치'),
+        title: Text(tr('설정')),
         automaticallyImplyLeading: widget.onSaved == null,
       ),
       body: Center(
@@ -1196,19 +1228,41 @@ class _SettingsPageState extends State<SettingsPage> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              Text(tr('언어'), style: section),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: [
+                  for (final l in langs)
+                    ButtonSegment(value: l, label: Text(langNames[l]!)),
+                ],
+                selected: {lang.value},
+                onSelectionChanged: (v) {
+                  lang.value = v.first;
+                  saveLang(v.first);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 28),
+              Text(tr('저장 위치'), style: section),
+              const SizedBox(height: 8),
               if (widget.onSaved != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Text(
-                    'Git Ledger 를 쓰려면 먼저 GitHub 저장소를 연결해 주세요. PC 앱·이 화면·Claude 가 같은 데이터를 봐요.',
+                    tr(
+                      'Git Ledger 를 쓰려면 먼저 GitHub 저장소를 연결해 주세요. PC 앱·이 화면·Claude 가 같은 데이터를 봐요.',
+                    ),
                     style: TextStyle(color: p.fg, fontSize: 15),
                   ),
                 ),
               if (supportsLocal) ...[
                 SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('GitHub (폰·PC 같이)')),
-                    ButtonSegment(value: false, label: Text('이 PC에만')),
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      label: Text(tr('GitHub (폰·PC 같이)')),
+                    ),
+                    ButtonSegment(value: false, label: Text(tr('이 PC에만'))),
                   ],
                   selected: {useGh},
                   onSelectionChanged: (v) => setState(() {
@@ -1220,55 +1274,61 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
               if (useGh) ...[
                 Text(
-                  '1. GitHub에서 private 저장소 만들기 (예: git_ledger_data)',
+                  tr('1. GitHub에서 private 저장소 만들기 (예: git_ledger_data)'),
                   style: step,
                 ),
                 Text(
                   '2. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token',
                   style: step,
                 ),
-                Text('    · Repository access: 그 저장소만', style: step),
+                Text(tr('    · Repository access: 그 저장소만'), style: step),
                 Text(
                   '    · Permissions: Contents = Read and write',
                   style: step,
                 ),
-                Text('3. 아래에 저장소 이름과 토큰 넣기', style: step),
+                Text(tr('3. 아래에 저장소 이름과 토큰 넣기'), style: step),
                 const SizedBox(height: 12),
                 TextField(
                   controller: repo,
-                  decoration: const InputDecoration(
-                    labelText: '저장소 (owner/name)',
+                  decoration: InputDecoration(
+                    labelText: tr('저장소 (owner/name)'),
                     hintText: 'brainfrags/git_ledger_data',
                   ),
                 ),
                 TextField(
                   controller: token,
                   obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: '토큰 (github_pat_…)',
+                  decoration: InputDecoration(
+                    labelText: tr('토큰 (github_pat_…)'),
                   ),
                 ),
                 TextField(
                   controller: branch,
-                  decoration: const InputDecoration(labelText: '브랜치'),
+                  decoration: InputDecoration(labelText: tr('브랜치')),
                 ),
                 if (localCount > 0)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: migrate,
                     onChanged: (v) => setState(() => migrate = v ?? true),
-                    title: Text('이 PC에 있던 기록 $localCount건도 GitHub로 옮기기'),
+                    title: Text(
+                      tr('이 PC에 있던 기록 {n}건도 GitHub로 옮기기', {'n': localCount}),
+                    ),
                   ),
                 const SizedBox(height: 8),
                 Text(
                   supportsLocal
-                      ? '토큰은 이 PC의 %USERPROFILE%\\.git_ledger.json 에만 저장돼요 (Claude MCP 도 같이 씀).'
-                      : '토큰은 이 브라우저에만 저장돼요.',
+                      ? tr(
+                          '토큰은 이 PC의 %USERPROFILE%\\.git_ledger.json 에만 저장돼요 (Claude MCP 도 같이 씀).',
+                        )
+                      : tr('토큰은 이 브라우저에만 저장돼요.'),
                   style: TextStyle(color: p.muted, fontSize: 13),
                 ),
               ] else
                 Text(
-                  '이 PC에만 저장: ${cur?.local ?? defaultLocalPath}\n폰에서는 못 봐요.',
+                  tr('이 PC에만 저장: {x}\n폰에서는 못 봐요.', {
+                    'x': cur?.local ?? defaultLocalPath,
+                  }),
                   style: step,
                 ),
               const SizedBox(height: 16),
@@ -1277,12 +1337,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (useGh)
                     OutlinedButton(
                       onPressed: busy ? null : _test,
-                      child: const Text('연결 테스트'),
+                      child: Text(tr('연결 테스트')),
                     ),
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: busy ? null : _save,
-                    child: const Text('저장'),
+                    child: Text(tr('저장')),
                   ),
                   const SizedBox(width: 12),
                   if (busy)

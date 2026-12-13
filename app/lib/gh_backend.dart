@@ -13,11 +13,8 @@ class GhBackend implements Backend {
   final LedgerConfig cfg;
   final http.Client _http;
 
-  Uri _uri(String path, [Map<String, String>? q]) => Uri.https(
-    'api.github.com',
-    '/repos/${cfg.repo}/contents/$path',
-    q,
-  );
+  Uri _uri(String path, [Map<String, String>? q]) =>
+      Uri.https('api.github.com', '/repos/${cfg.repo}/contents/$path', q);
 
   Map<String, String> get _headers => {
     'Authorization': 'Bearer ${cfg.token}',

@@ -41,6 +41,20 @@ void main() {
       expect(parseQuick('+월급 350만', meta, now: now)!['kind'], 'income');
       expect(parseQuick('>트래블월렛 50만', meta, now: now)!['kind'], 'transfer');
     });
+    test('日本語: 昨日 ダイソー 12, ローソン 680円, ホテル 2万円, 3万ウォン', () {
+      final a = parseQuick('昨日 ダイソー 12', meta, now: now)!;
+      expect(
+        [a['date'], a['amount'], a['currency']],
+        ['2026-12-12', 12000, 'KRW'],
+      );
+      final b = parseQuick('ローソン 680円', meta, now: now)!;
+      expect([b['amount'], b['currency']], [680, 'JPY']);
+      final c = parseQuick('ホテル 2万円', meta, now: now)!;
+      expect([c['amount'], c['currency']], [20000, 'JPY']);
+      final d = parseQuick('ご飯 3万ウォン', meta, now: now)!;
+      expect([d['amount'], d['currency']], [30000, 'KRW']);
+      expect(meta.guess('ローソン'), '식비');
+    });
     test('금액 없으면 null', () {
       expect(parseQuick('다이소', meta, now: now), isNull);
     });
@@ -105,9 +119,25 @@ void main() {
       final ym = thisMonth();
       await lg.add([
         {'date': '$ym-01', 'amount': 10000, 'merchant': '다이소'},
-        {'date': '$ym-02', 'amount': 1000, 'currency': 'JPY', 'merchant': '로손', 'category': '식비'},
-        {'date': '$ym-03', 'amount': 500000, 'kind': 'transfer', 'merchant': '트래블월렛'},
-        {'date': '$ym-04', 'amount': 3000000, 'kind': 'income', 'merchant': '월급'},
+        {
+          'date': '$ym-02',
+          'amount': 1000,
+          'currency': 'JPY',
+          'merchant': '로손',
+          'category': '식비',
+        },
+        {
+          'date': '$ym-03',
+          'amount': 500000,
+          'kind': 'transfer',
+          'merchant': '트래블월렛',
+        },
+        {
+          'date': '$ym-04',
+          'amount': 3000000,
+          'kind': 'income',
+          'merchant': '월급',
+        },
       ]);
       final s = await lg.summary(ym);
       expect(s.expense, 10000 + 9500);
@@ -120,9 +150,7 @@ void main() {
       await lg.update([
         {'id': items[1]['id'], 'category': '카페·간식'},
       ]);
-      final files = await readLocalFiles(
-        LedgerConfig(local: tmp.path),
-      );
+      final files = await readLocalFiles(LedgerConfig(local: tmp.path));
       final tmp2 = Directory.systemTemp.createTempSync('ledger_test2');
       final dst = Ledger(LocalBackend(tmp2));
       expect(await dst.importData(files), 2);

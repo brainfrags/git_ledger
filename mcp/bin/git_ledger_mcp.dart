@@ -268,7 +268,7 @@ Future<void> main() async {
             'instructions':
                 '마스터의 가계부 (Windows 앱 Git Ledger 와 같은 데이터). 원칙: 마스터가 적을 걸 극한으로 줄임 — '
                 '날짜·금액·가게·분류는 최대한 알아서 채우고, 사람만 아는 것만 ask 로 버튼 질문. '
-                '내 돈끼리 옮긴 건(충전·인출·카드값) kind=transfer. 엔화는 currency=JPY. '
+                '내 돈끼리 옮긴 건(충전·인출·카드값) kind=transfer. 엔화는 currency=JPY. 앱 화면 기본 언어는 일본어 — ask 의 질문·보기는 일본어로 쓰되, 카테고리를 보기로 줄 땐 get_meta 의 카테고리 이름(한국어 키) 그대로 (앱이 번역해 보여줌). '
                 '지출 기록·조회·요약·확인 필요 처리 요청 시 사용. ${cfg.isGitHub ? '저장: GitHub ${cfg.repo}' : '저장: 로컬 ${cfg.local}'}',
           }),
         );

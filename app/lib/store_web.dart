@@ -26,3 +26,10 @@ Future<void> saveConfig(LedgerConfig c) async =>
 Backend makeBackend(LedgerConfig c) => GhBackend(c);
 
 Future<Map<String, String>> readLocalFiles(LedgerConfig c) async => {};
+
+/// 화면 언어 ('ja' / 'en' / 'ko'). 없으면 null
+Future<String?> loadLang() async =>
+    web.window.localStorage.getItem('git_ledger_lang');
+
+Future<void> saveLang(String l) async =>
+    web.window.localStorage.setItem('git_ledger_lang', l);

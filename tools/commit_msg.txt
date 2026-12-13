@@ -1,4 +1,4 @@
-입력창을 하단 고정으로 이동 (채팅앱처럼)
+화면 언어: 일본어 기본 + 설정에서 日本語/English/한국어, 일본어 한 줄 입력 지원
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AujRKxchvUzG2o5XwPCNHt

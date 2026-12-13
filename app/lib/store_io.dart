@@ -82,3 +82,17 @@ class LocalBackend implements Backend {
     return _ver(text);
   }
 }
+
+File get _langFile => File('$homeDir$_sep.git_ledger_ui.json');
+
+/// 화면 언어 ('ja' / 'en' / 'ko'). 없으면 null
+Future<String?> loadLang() async {
+  try {
+    return (jsonDecode(_langFile.readAsStringSync()) as Map)['lang'] as String?;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> saveLang(String l) async =>
+    _langFile.writeAsStringSync(jsonEncode({'lang': l}));

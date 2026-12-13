@@ -130,6 +130,30 @@ const builtinKeywords = {
   '점심': '식비',
   '저녁': '식비',
   '아침': '식비',
+  // 日本語
+  'ローソン': '식비',
+  'セブン': '식비',
+  'ファミマ': '식비',
+  'コンビニ': '식비',
+  'ランチ': '식비',
+  'ご飯': '식비',
+  'スタバ': '카페·간식',
+  'カフェ': '카페·간식',
+  'コーヒー': '카페·간식',
+  'たい焼き': '카페·간식',
+  'ダイソー': '생활용품',
+  'タクシー': '교통',
+  '電車': '교통',
+  'バス': '교통',
+  '地下鉄': '교통',
+  'Suica': '교통',
+  '病院': '의료',
+  '薬局': '의료',
+  // English
+  'coffee': '카페·간식',
+  'lunch': '식비',
+  'dinner': '식비',
+  'taxi': '교통',
 };
 
 class Meta {
@@ -238,7 +262,8 @@ const kindLabel = {'expense': '지출', 'income': '수입', 'transfer': '이동'
 String stampOf(DateTime d) => d.toIso8601String().substring(0, 19);
 String dateOf(DateTime d) => d.toIso8601String().substring(0, 10);
 String monthOfDate(String date) => date.substring(0, 7);
-String thisMonth([DateTime? now]) => dateOf(now ?? DateTime.now()).substring(0, 7);
+String thisMonth([DateTime? now]) =>
+    dateOf(now ?? DateTime.now()).substring(0, 7);
 
 String shiftMonth(String ym, int delta) {
   final y = int.parse(ym.substring(0, 4)), m = int.parse(ym.substring(5, 7));
@@ -304,14 +329,16 @@ Json normalize(Json raw, Meta meta, {String source = 'app', DateTime? now}) {
   }
   e['createdAt'] ??= stampOf(n);
   e['id'] ??= newId(monthOfDate(e['date'] as String));
-  e.removeWhere((k, v) => v == null || (v is String && v.isEmpty && k != 'category'));
+  e.removeWhere(
+    (k, v) => v == null || (v is String && v.isEmpty && k != 'category'),
+  );
   return e;
 }
 
 // ───────────────────────── 한 줄 입력 ("붕3", "어제 다이소 12") ─────────────────────────
 
 final _amountRe = RegExp(
-  r'([¥￥])?\s*(\d[\d,]*(?:\.\d+)?)\s*(만원|만|천원|천|원|엔|円)?',
+  r'([¥￥₩])?\s*(\d[\d,]*(?:\.\d+)?)\s*(만원|만|천원|천|원|엔|万円|千円|円|万|千|ウォン)?',
 );
 
 /// 한 줄 → 기록 (저장 전, normalize 전). 금액이 없으면 null.
@@ -337,11 +364,20 @@ Json? parseQuick(String line, Meta meta, {DateTime? now}) {
   // 날짜
   var date = dateOf(n);
   final dm = RegExp(
-    r'^(오늘|어제|그제|그저께|(\d{1,2})[/.](\d{1,2}))(?=\s|$|[^\d])',
+    r'^(오늘|어제|그저께|그제|今日|昨日|一昨日|おととい|(\d{1,2})[/.](\d{1,2}))(?=\s|$|[^\d])',
   ).firstMatch(s);
   if (dm != null) {
     final w = dm[1]!;
-    final back = {'오늘': 0, '어제': 1, '그제': 2, '그저께': 2}[w];
+    final back = {
+      '오늘': 0,
+      '어제': 1,
+      '그제': 2,
+      '그저께': 2,
+      '今日': 0,
+      '昨日': 1,
+      '一昨日': 2,
+      'おととい': 2,
+    }[w];
     if (back != null) {
       date = dateOf(DateTime(n.year, n.month, n.day - back));
     } else {
@@ -357,17 +393,15 @@ Json? parseQuick(String line, Meta meta, {DateTime? now}) {
   final ms = _amountRe.allMatches(s).toList();
   if (ms.isEmpty) return null;
   final m = ms.last;
-  final yen = m[1] != null || m[3] == '엔' || m[3] == '円';
+  final unit = m[3] ?? '';
+  final yen = (m[1] == '¥' || m[1] == '￥') || unit == '엔' || unit.contains('円');
   var v = double.parse(m[2]!.replaceAll(',', ''));
-  switch (m[3]) {
-    case '만' || '만원':
-      v *= 10000;
-    case '천' || '천원':
-      v *= 1000;
-    case '원' || '엔' || '円':
-      break;
-    default:
-      if (!yen && v < 1000) v *= 1000;
+  if (unit.contains('만') || unit.contains('万')) {
+    v *= 10000;
+  } else if (unit.contains('천') || unit.contains('千')) {
+    v *= 1000;
+  } else if (unit.isEmpty && m[1] == null && v < 1000) {
+    v *= 1000; // 숫자만 = 천 원 단위
   }
   var name = (s.substring(0, m.start) + s.substring(m.end)).trim();
   name = name.replaceAll(RegExp(r'\s+'), ' ');
@@ -504,33 +538,23 @@ class Ledger {
   }
 
   Future<Meta> mutateMeta(String message, void Function(Meta m) op) =>
-      _mutate<Meta>(
-        _metaPath,
-        message,
-        (t) {
-          final m = Meta.fromJson(
-            t == null || t.trim().isEmpty ? null : jsonDecode(t),
-          );
-          op(m);
-          return m;
-        },
-        (m) => '${const JsonEncoder.withIndent('  ').convert(m.toJson())}\n',
-      );
+      _mutate<Meta>(_metaPath, message, (t) {
+        final m = Meta.fromJson(
+          t == null || t.trim().isEmpty ? null : jsonDecode(t),
+        );
+        op(m);
+        return m;
+      }, (m) => '${const JsonEncoder.withIndent('  ').convert(m.toJson())}\n');
 
   Future<List<Json>> mutateMonth(
     String ym,
     String message,
     void Function(List<Json> items) op,
-  ) => _mutate<List<Json>>(
-    _monthPath(ym),
-    message,
-    (t) {
-      final l = _parseLines(t);
-      op(l);
-      return l;
-    },
-    _toLines,
-  );
+  ) => _mutate<List<Json>>(_monthPath(ym), message, (t) {
+    final l = _parseLines(t);
+    op(l);
+    return l;
+  }, _toLines);
 
   /// 여러 건 추가 (달별로 나눠 저장). 저장된 기록을 돌려줌
   Future<List<Json>> add(List<Json> raws, {String source = 'app'}) async {
@@ -673,7 +697,9 @@ class Ledger {
     var n = 0;
     for (final MapEntry(key: name, value: text) in files.entries) {
       if (name == 'meta.json') {
-        final src = Meta.fromJson(text.trim().isEmpty ? null : jsonDecode(text));
+        final src = Meta.fromJson(
+          text.trim().isEmpty ? null : jsonDecode(text),
+        );
         await mutateMeta('import meta', (m) {
           for (final c in src.categories) {
             if (!m.categories.contains(c)) m.categories.add(c);

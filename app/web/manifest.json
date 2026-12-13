@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#0D1117",
     "theme_color": "#F6F8FA",
-    "description": "적을 걸 극한으로 줄이는 가계부",
+    "description": "書くことを極限まで減らす家計簿",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
